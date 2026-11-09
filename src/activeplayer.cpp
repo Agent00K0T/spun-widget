@@ -155,7 +155,7 @@ void ActivePlayer::bindPlayer(const QString &name) {
 void ActivePlayer::clearPlayback() {
     m_tick.stop();
     m_preview = false;
-    m_pageUrl.clear(); m_pageKey.clear();
+    m_pageUrl.clear(); m_pageKey.clear(); m_staleLength = 0;
     if (!m_chapters.isEmpty()) { m_chapters.clear(); emit chaptersChanged(); }
     m_available = m_playing = false; m_title.clear(); m_artist.clear(); m_album.clear();
     m_position = m_duration = 0; m_track.clear(); m_artUrl = QUrl(); loadArt({});
@@ -203,11 +203,20 @@ void ActivePlayer::apply(const QVariantMap &v) {
         auto duration = unwrap(meta.value("mpris:length")).toLongLong()/1000;
         const bool identityChanged = title != m_title || artist != m_artist || album != m_album || track != m_track;
         const auto pageUrl = unwrap(meta.value("xesam:url")).toString();
+        // Firefox stops following a page that swaps <audio> elements, and around each track change
+        // (status not yet Playing) repeats the old element's length. Same length as the track
+        // before, reported while not playing = that leftover, so the length is unknown.
+        if (duration > 0 && duration != m_staleLength) m_staleLength = 0;
+        if (duration > 0 && identityChanged && !m_playing && duration == m_duration) m_staleLength = duration;
+        if (duration > 0 && duration == m_staleLength) {
+            if (m_playing) m_staleLength = 0; else duration = 0;
+        }
         // Browsers drop mpris:length while paused or seeking; keep the same track's known length
         if (duration <= 0 && !identityChanged && pageUrl == m_pageUrl) duration = m_duration;
         metadataChanged = identityChanged || duration != m_duration;
         const auto previousDuration = m_duration;
-        if (track != m_track) { m_position = 0; m_clock.restart(); }
+        // Firefox has one trackid for all tracks: a new title is a new track as well
+        if (identityChanged) { m_position = 0; m_clock.restart(); }
         m_title = title; m_artist = artist; m_album = album; m_track = track; m_duration = duration;
         if (pageUrl != m_pageUrl) {
             m_previousRings = {{"chapters", m_chapters}, {"duration", previousDuration}, {"position", previousPosition},
@@ -217,7 +226,7 @@ void ActivePlayer::apply(const QVariantMap &v) {
         }
         // A browser reports a new video's length only a second after switching to it; remember it,
         // so returning to the video shows its chapter rings with the record already
-        if (m_duration > 0 && !m_pageKey.isEmpty()) m_durationCache.insert(m_pageKey, m_duration);
+        if (m_playing && m_duration > 0 && !m_pageKey.isEmpty()) m_durationCache.insert(durationKey(), m_duration);
         auto url = QUrl(unwrap(meta.value("mpris:artUrl")).toString());
         // Firefox sometimes reports a YouTube video without a cover: its thumbnail stands in
         // (16:9 without black bars; only with chapters on, which allow requests to YouTube)
@@ -243,10 +252,6 @@ void ActivePlayer::apply(const QVariantMap &v) {
     if (v.contains("Position") && !positionGlitch) {
         m_position = unwrap(v.value("Position")).toLongLong()/1000; m_clock.restart();
         if (position() != previousPosition) emit positionChanged();
-    }
-    if (v.contains("Volume")) {
-        const auto volume = unwrap(v.value("Volume")).toDouble();
-        if (volume != m_volume) { m_volume = volume; emit volumeChanged(); }
     }
     const bool oldSeek = m_canSeek, oldNext = m_canNext;
     if (v.contains("CanSeek")) m_canSeek = unwrap(v.value("CanSeek")).toBool();
@@ -300,16 +305,6 @@ void ActivePlayer::seek(qint64 ms) {
         call("SetPosition", {QVariant::fromValue(QDBusObjectPath(track)), QVariant::fromValue(position*1000)});
     });
 }
-void ActivePlayer::setVolume(double value) {
-    value = qBound(0.0, value, 1.0);
-    if (!m_available) return;
-    schedule("volume", [this, value] {
-        auto message = QDBusMessage::createMethodCall(m_service, path, props, "Set");
-        message << iface << QStringLiteral("Volume") << QVariant::fromValue(QDBusVariant(value));
-        auto *watch = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(message, 2000), this);
-        connect(watch, &QDBusPendingCallWatcher::finished, this, [this, watch] { watch->deleteLater(); refresh(); });
-    });
-}
 void ActivePlayer::schedule(const QString &key, std::function<void()> action) {
     m_pendingCommands[key] = std::move(action);
     flushCommands();
@@ -341,7 +336,7 @@ void ActivePlayer::fetchChapters() {
     // replaces the chapters of whatever plays (any player)
     if (const auto test = qgetenv("SPUN_TEST_CHAPTERS"); !test.isEmpty()) {
         const auto json = QJsonDocument::fromJson(test).object();
-        if (json.value("duration").toDouble() > 0) m_durationCache.insert(key, qint64(json.value("duration").toDouble()));
+        if (json.value("duration").toDouble() > 0) m_durationCache.insert(durationKey(), qint64(json.value("duration").toDouble()));
         m_chapterCache.insert(key, json.value("chapters").toArray().toVariantList());
         m_chapters = m_chapterCache.value(key); emit chaptersChanged(); applyPageDuration();
         return;
@@ -400,7 +395,7 @@ void ActivePlayer::prefetchNext() {
 }
 // Browsers report no length while paused or right after switching videos; use the one known before.
 void ActivePlayer::applyPageDuration() {
-    const qint64 duration = m_durationCache.value(m_pageKey);
+    const qint64 duration = m_durationCache.value(durationKey());
     if (duration <= 0 || m_duration > 0) return;
     m_duration = duration;
     emit trackChanged(); emit positionChanged();
@@ -468,12 +463,14 @@ void ActivePlayer::decodeArt() {
         QImageReader reader;
         if (!file.isEmpty()) reader.setFileName(file);
         else reader.setDevice(&buffer);
-        const auto original = reader.size();
+        // Only shrunk: upscaling a small cover (YouTube thumbnails) to 1200 px gave nothing but work
         const QSize limit(1200,1200);
-        if (original.isValid() && (file.isEmpty() || original.width()>1200 || original.height()>1200))
+        const auto original = reader.size();
+        if (original.isValid() && (original.width()>1200 || original.height()>1200))
             reader.setScaledSize(original.scaled(limit,Qt::KeepAspectRatio));
         QImage art = reader.read();
-        if (file.isEmpty() && !art.isNull())
+        // Formats that don't tell their size in advance
+        if (art.width()>1200 || art.height()>1200)
             art = art.scaled(limit,Qt::KeepAspectRatio,Qt::SmoothTransformation);
         return art;
     }));

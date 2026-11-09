@@ -39,7 +39,6 @@ class ActivePlayer : public QObject {
     Q_PROPERTY(QColor ringInner READ ringInner NOTIFY ringColorsChanged)
     Q_PROPERTY(bool playing READ playing NOTIFY playingChanged)
     Q_PROPERTY(qint64 position READ position NOTIFY positionChanged)
-    Q_PROPERTY(double volume READ volume WRITE setVolume NOTIFY volumeChanged)
     // Widget settings: YouTube chapters on/off; players by parts of their MPRIS names: only these
     // (empty: any), never those (they win over onlyPlayers)
     Q_PROPERTY(bool chaptersEnabled READ chaptersEnabled WRITE setChaptersEnabled NOTIFY chaptersEnabledChanged)
@@ -76,8 +75,6 @@ public:
     QColor ringInner() const { return m_ringInner; }
     bool playing() const { return m_playing; }
     qint64 position() const;
-    double volume() const { return m_volume; }
-    void setVolume(double value);
     bool chaptersEnabled() const { return m_chaptersEnabled; }
     void setChaptersEnabled(bool enabled);
     QStringList onlyPlayers() const { return m_onlyPlayers; }
@@ -97,7 +94,6 @@ signals:
     void ringColorsChanged();
     void playingChanged();
     void positionChanged();
-    void volumeChanged();
     void chaptersEnabledChanged();
     void playerFilterChanged();
 private slots:
@@ -133,13 +129,12 @@ private:
     QString m_playbackStatus = "Stopped";
     QString m_title, m_artist, m_album, m_track, m_pageUrl;
     qint64 m_position = 0, m_duration = 0;
-    double m_volume = 1;
     quint64 m_metadataRevision = 0;
     QElapsedTimer m_clock;
     QTimer m_tick;
     // One rescan for a burst of player events (a new player reports all its state at once)
     QTimer m_rescan;
-    // Repeated seeks and volume changes go out at most every 750 ms per kind
+    // Repeated seeks go out at most every 750 ms
     QTimer m_commands;
     QElapsedTimer m_commandClock;
     QMap<QString, qint64> m_lastCommand;
@@ -159,6 +154,9 @@ private:
     }
     QHash<QString, QVariantList> m_chapterCache;
     QHash<QString, qint64> m_durationCache;   // ms, reported earlier or from the video page
+    // A site plays all its tracks on one address: outside YouTube the page alone is not one track
+    QString durationKey() const { return m_pageKey.startsWith("youtube:") ? m_pageKey : m_pageKey+"\n"+m_title+"\n"+m_artist; }
+    qint64 m_staleLength = 0;                 // ms, a leftover length of the previous track (Firefox)
     QHash<QString, QString> m_nextVideo;      // the video YouTube plays after this one
     QSet<QString> m_chapterRequests, m_prefetched;
     QUrl m_artUrl;
