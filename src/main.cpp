@@ -182,7 +182,10 @@ int main(int argc, char **argv) {
         layer->setKeyboardInteractivity(LayerShellQt::Window::KeyboardInteractivityNone);
         // Without a Noctalia frame the widget stays centred on the screen.
         layer->setAnchors({});
+        // The monitor went away (an HDMI signal blink, etc.): keep the window, come back with the screen
+        layer->setCloseOnDismissed(false);
     }
+    app.setQuitOnLastWindowClosed(false);
     const auto fit = [window](double scale) {
         window->setProperty("widgetScale", scale);
         const int side = qRound(sceneSize * scale);
@@ -365,6 +368,24 @@ int main(int argc, char **argv) {
             }
         }
     });
+    // A screen came back after the monitor went away: map the window again on the Noctalia frame's
+    // output. A burst of events (screen added, mode changed) is merged into one re-map.
+    auto *remap = new QTimer(window);
+    remap->setSingleShot(true); remap->setInterval(500);
+    QObject::connect(remap, &QTimer::timeout, window, [window, &app, place, &preview] {
+        const auto frame = noctaliaFrame();
+        QScreen *target = nullptr;
+        for (auto *candidate : app.screens())
+            if (!candidate->name().isEmpty() && (!target || (frame && candidate->name() == frame->output))) target = candidate;
+        if (!target) return;
+        window->hide();
+        window->setScreen(target);
+        // Hidden on purpose while the editor shows the player's snapshot elsewhere
+        if (!preview.editing || !preview.away) window->show();
+        if (!preview.editing) place();
+    });
+    QObject::connect(&app, &QGuiApplication::screenAdded, window, [remap] { remap->start(); });
+
     events->connectToServer(qEnvironmentVariable("XDG_RUNTIME_DIR") + "/hypr/" + qEnvironmentVariable("HYPRLAND_INSTANCE_SIGNATURE") + "/.socket2.sock");
     return app.exec();
 }
