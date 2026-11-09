@@ -82,20 +82,26 @@ Item {
     onEngagedChanged: if (engaged) parkedAngle = NaN
     readonly property real groove: Math.max(0, Math.min(1, app.recordVisualProgress))
     readonly property real targetAngle: dragging ? dragAngle : onRecord ? startAngle + angleRange * groove : !isNaN(parkedAngle) ? parkedAngle : restAngle
-    // Swings take a fixed time (the outer and inner grooves are reached equally fast), so the
-    // arm is aimed imperatively: while a swing runs, the slowly moving groove does not restart it
-    property real armAngle: restAngle
-    property real aimedAngle: restAngle
+    // Swings take a fixed time (the outer and inner grooves are reached equally fast). A swing
+    // blends from where the arm was towards the live target, so a groove that keeps moving
+    // (playback) is followed smoothly during the swing and frame by frame after it; only a jump
+    // of the target (another state, a seek) starts a new swing.
+    property real swingFrom: restAngle
+    property real swingT: 1
+    property real lastTarget: restAngle
+    readonly property real armAngle: swingFrom + (targetAngle - swingFrom) * swingT
     function aim() {
-        if (targetAngle === aimedAngle || (swing.running && Math.abs(targetAngle - aimedAngle) < .5)) return
-        aimedAngle = targetAngle; armAngle = targetAngle
+        // Where the arm was shown before the target changed
+        const shown = swingFrom + (lastTarget - swingFrom) * swingT
+        const jump = Math.abs(targetAngle - lastTarget) >= .5
+        lastTarget = targetAngle
+        if (!motion || following || app.otherSeekPreview) { swing.stop(); swingT = 1; return }
+        if (!jump) return
+        swingFrom = shown; swingT = 0; swing.restart()
     }
     onTargetAngleChanged: aim()
-    Component.onCompleted: { aimedAngle = targetAngle; armAngle = targetAngle }
-    Behavior on armAngle {
-        enabled: arm.motion && !arm.following && !arm.app.otherSeekPreview
-        NumberAnimation { id: swing; duration: 900; easing.type: Easing.InOutSine; onRunningChanged: if (!running) arm.aim() }
-    }
+    Component.onCompleted: lastTarget = targetAngle
+    NumberAnimation { id: swing; target: arm; property: "swingT"; from: 0; to: 1; duration: 900; easing.type: Easing.InOutSine }
     onMotionChanged: if (!motion) { liftMotion.complete(); swing.complete() }
     function cancelDrag(resume) {
         if (!dragging) return
