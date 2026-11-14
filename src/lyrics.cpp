@@ -148,8 +148,16 @@ void Lyrics::trackChanged() {
 }
 void Lyrics::restart() {
     m_key = key();
+    // Another player: read whether it has the lyrics switch
+    if (m_player->service() != m_service) {
+        m_service = m_player->service();
+        if (m_playerToggle) { m_playerToggle = false; emit playerStateChanged(); }
+        if (m_playerEnabled) { m_playerEnabled = false; emit playerEnabledChanged(); }
+        if (!m_service.isEmpty()) askPlayerSwitch();
+    }
+    m_status.clear();
     if (m_reply) m_reply->abort();
-    if (!m_lines.isEmpty() || m_rank != None) { m_lines.clear(); m_source.clear(); m_rank = None; emit linesChanged(); }
+    m_lines.clear(); m_source.clear(); m_rank = None; emit linesChanged();
     if (!m_enabled || m_key.isEmpty()) { m_settle.stop(); return; }
     // The player answers at once; files and the network once the track has settled
     if (m_fromPlayer) askPlayer();
@@ -164,6 +172,7 @@ void Lyrics::offer(Rank rank, const QVariantList &lines, const QString &source) 
     if (rank < m_rank || (lines.isEmpty() && rank != m_rank)) return;
     m_rank = lines.isEmpty() ? None : rank;
     m_lines = lines; m_source = lines.isEmpty() ? QString() : source;
+    if (!lines.isEmpty()) m_status.clear();
     emit linesChanged();
 }
 
@@ -185,6 +194,7 @@ void Lyrics::playerSignal(const QDBusMessage &message) {
     if (!m_enabled || !m_fromPlayer || args.value(0).toString() != lyricsIface) return;
     if (message.service() != m_player->serviceOwner()) return;
     const auto changed = qdbus_cast<QVariantMap>(args.value(1));
+    if (changed.contains("Enabled")) takeEnabled(changed.value("Enabled"));
     if (changed.contains("Lyrics")) {
         auto v = changed.value("Lyrics");
         if (v.metaType() == QMetaType::fromType<QDBusVariant>()) v = v.value<QDBusVariant>().variant();
@@ -197,7 +207,36 @@ void Lyrics::takePlayerJson(const QByteArray &json) {
     if (!forTrack) return;
     if (!lines.isEmpty()) { offer(Player, lines, "player"); return; }
     // The player has no lyrics for this track: the other sources may still have them
-    if (m_rank == Player) { m_rank = None; m_lines.clear(); m_source.clear(); emit linesChanged(); m_settle.start(); }
+    if (m_rank == Player) { m_rank = None; m_lines.clear(); m_source.clear(); m_settle.start(); }
+    if (m_rank == None) { m_status = "none"; emit linesChanged(); }
+}
+
+void Lyrics::askPlayerSwitch() {
+    auto message = QDBusMessage::createMethodCall(m_service, mprisPath, propsIface, "Get");
+    message << lyricsIface << QStringLiteral("Enabled");
+    auto *watch = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(message, 1500), this);
+    const auto asked = m_service;
+    connect(watch, &QDBusPendingCallWatcher::finished, this, [this, watch, asked] {
+        QDBusPendingReply<QDBusVariant> reply = *watch;
+        watch->deleteLater();
+        if (reply.isError() || asked != m_service) return;
+        if (!m_playerToggle) { m_playerToggle = true; emit playerStateChanged(); }
+        takeEnabled(QVariant::fromValue(reply.value()));
+    });
+}
+void Lyrics::takeEnabled(const QVariant &value) {
+    QVariant v = value;
+    if (v.metaType() == QMetaType::fromType<QDBusVariant>()) v = v.value<QDBusVariant>().variant();
+    if (!m_playerToggle) { m_playerToggle = true; emit playerStateChanged(); }
+    if (v.toBool() != m_playerEnabled) { m_playerEnabled = v.toBool(); emit playerEnabledChanged(); }
+}
+void Lyrics::setPlayerEnabled(bool on) {
+    if (!m_playerToggle || m_service.isEmpty()) return;
+    auto message = QDBusMessage::createMethodCall(m_service, mprisPath, propsIface, "Set");
+    message << lyricsIface << QStringLiteral("Enabled") << QVariant::fromValue(QDBusVariant(on));
+    QDBusConnection::sessionBus().asyncCall(message, 1500);
+    // Taken at once; the player's PropertiesChanged confirms it
+    if (on != m_playerEnabled) { m_playerEnabled = on; emit playerEnabledChanged(); }
 }
 
 void Lyrics::readFile() {

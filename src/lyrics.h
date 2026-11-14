@@ -23,6 +23,12 @@ class Lyrics : public QObject {
     Q_PROPERTY(QVariantList lines READ lines NOTIFY linesChanged)
     Q_PROPERTY(bool available READ available NOTIFY linesChanged)
     Q_PROPERTY(QString source READ source NOTIFY linesChanged)
+    // "none": the track has no lyrics (the player said so); "" otherwise
+    Q_PROPERTY(QString status READ status NOTIFY linesChanged)
+    // The player can turn its lyrics on and off (the interface's Enabled property, e.g. Libra
+    // Music's karaoke); the sleeve and that switch follow each other
+    Q_PROPERTY(bool playerToggle READ playerToggle NOTIFY playerStateChanged)
+    Q_PROPERTY(bool playerEnabled READ playerEnabled NOTIFY playerEnabledChanged)
     Q_PROPERTY(bool enabled READ enabled WRITE setEnabled NOTIFY settingsChanged)
     Q_PROPERTY(bool fromPlayer READ fromPlayer WRITE setFromPlayer NOTIFY settingsChanged)
     Q_PROPERTY(bool fromFiles READ fromFiles WRITE setFromFiles NOTIFY settingsChanged)
@@ -32,6 +38,10 @@ public:
     QVariantList lines() const { return m_lines; }
     bool available() const { return !m_lines.isEmpty(); }
     QString source() const { return m_source; }
+    QString status() const { return m_status; }
+    bool playerToggle() const { return m_playerToggle; }
+    bool playerEnabled() const { return m_playerEnabled; }
+    Q_INVOKABLE void setPlayerEnabled(bool on);
     bool enabled() const { return m_enabled; }
     bool fromPlayer() const { return m_fromPlayer; }
     bool fromFiles() const { return m_fromFiles; }
@@ -46,6 +56,8 @@ public:
 signals:
     void linesChanged();
     void settingsChanged();
+    void playerStateChanged();
+    void playerEnabledChanged();
 private slots:
     void playerSignal(const QDBusMessage &message);
 private:
@@ -55,6 +67,8 @@ private:
     void restart();
     void lookUp();
     void askPlayer();
+    void askPlayerSwitch();
+    void takeEnabled(const QVariant &value);
     void takePlayerJson(const QByteArray &json);
     void readFile();
     void askLrclib(bool search);
@@ -65,6 +79,9 @@ private:
     QString m_key;
     QVariantList m_lines;
     QString m_source;
+    QString m_status;
+    QString m_service;   // the player the switch was read from
+    bool m_playerToggle = false, m_playerEnabled = false;
     Rank m_rank = None;
     QTimer m_settle;   // browsers flicker between tracks: look up once the track stays
     QNetworkAccessManager m_network;

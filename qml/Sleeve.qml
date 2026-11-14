@@ -1,50 +1,45 @@
 import QtQuick
 import SpunWidget
 
-// The record's sleeve, standing behind the turntable on its edge (the hinge, y = 0 of this item).
-// fold is the cosine of its angle to the deck: below 0 it leans back and only its top shows above
-// the turntable (its front, the cover); at 0 it stands upright; above 0 it has fallen forward over
-// the record and shows its back, with the lyrics on it. Drawn with a vertical scale only, so the
-// back reads the right way round.
+// The record's sleeve (the album sleeve of the record swap, PlayerBody part 2), in housing
+// coordinates (440×440 at the housing's place). Its back is the cover darkened, not mirrored; the
+// lyrics lie on it.
 Item {
     id: sleeve
-    property real fold: 0
     property var artwork
     property color surface: "#343438"
+    // 0: the front (the cover), 1: the back with the lyrics
+    property real back: 0
     property var lines: []
     property real position: 0
-    property bool showLyrics: true
-    width: 396; height: 396
-    transform: Scale { origin.y: 0; yScale: Math.abs(sleeve.fold) < .0005 ? (sleeve.fold < 0 ? -.0005 : .0005) : sleeve.fold }
+    property string waiting: ""
+    width: 440; height: 440
 
-    // Its shadow on the deck as it comes down
-    Rectangle {
-        visible: sleeve.fold > 0
-        x: 2; y: 7; width: parent.width; height: parent.height; radius: 6
-        color: "#000000"; opacity: .38 * sleeve.fold
-    }
     PlayerBody {
         anchors.fill: parent
-        visible: sleeve.fold > 0
-        part: 4; artwork: sleeve.artwork; surface: sleeve.surface
+        part: 2; artwork: sleeve.artwork; surface: sleeve.surface
     }
-    // The front, drawn upside down: the negative scale turns it back upright
-    PlayerBody {
-        anchors.fill: parent
-        visible: sleeve.fold <= 0
-        part: 3; artwork: sleeve.artwork; surface: sleeve.surface
-        transform: Scale { origin.y: 198; yScale: -1 }
-    }
-    // Light falls off as the sleeve stands up
-    Rectangle {
-        anchors.fill: parent; radius: 5
-        color: "#000000"; opacity: .5 * (1 - Math.min(1, Math.abs(sleeve.fold) * 1.4))
-    }
-    LyricsView {
-        anchors.fill: parent; anchors.margins: 26
-        lines: sleeve.lines
-        position: sleeve.position
-        opacity: sleeve.showLyrics ? Math.max(0, Math.min(1, (sleeve.fold - .55) / .4)) : 0
-        visible: opacity > 0
+    // The cover inside the sleeve's frame (playerbody.cpp: r(44,44,352,352), cover = r - 5)
+    Item {
+        x: 49; y: 49; width: 342; height: 342
+        visible: sleeve.back > 0
+        Rectangle { anchors.fill: parent; color: "#08080a"; opacity: .84 * sleeve.back }
+        LyricsView {
+            anchors.fill: parent; anchors.margins: 22
+            lines: sleeve.lines
+            position: sleeve.position
+            opacity: Math.max(0, Math.min(1, (sleeve.back - .6) / .4))
+            visible: opacity > 0 && sleeve.lines.length > 0
+        }
+        Text {
+            anchors.centerIn: parent
+            width: parent.width - 44
+            horizontalAlignment: Text.AlignHCenter
+            wrapMode: Text.WordWrap
+            visible: sleeve.lines.length === 0 && sleeve.waiting !== ""
+            opacity: .7 * Math.max(0, Math.min(1, (sleeve.back - .6) / .4))
+            text: sleeve.waiting
+            color: "white"; font.pixelSize: 20; font.weight: Font.DemiBold
+        }
     }
 }

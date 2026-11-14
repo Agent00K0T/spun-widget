@@ -139,37 +139,46 @@ ApplicationWindow {
         }
     }
 
-    // The sleeve behind the turntable: its top peeks out above the housing; pulled down it falls
-    // forward over the record with the lyrics on its back (only when there are lyrics, otherwise it
-    // gives a little and goes back); pushed up it stands behind the turntable again. While it lies on
-    // the record it takes the clicks: the arm and the rim wait under it.
-    readonly property real sleeveSize: 396
-    readonly property real sleevePeek: 24
-    readonly property real peekFold: -sleevePeek / sleeveSize
-    property real sleeveFold: peekFold
-    property real outgoingSleeveFold: peekFold
-    readonly property bool sleeveOpen: sleeveFold > 0
+    // The record's sleeve stands behind the turntable, its top peeking out above the housing.
+    // Pulled down it comes over the record like the sleeve of the record swap (scaling up from .9 as
+    // it shows), with its back turned up: the cover darkened, the lyrics on it. Pushed up it goes back.
+    // It comes out when there are lyrics, or when the player can turn its lyrics on (Libra Music's
+    // karaoke): then the sleeve and the player's karaoke follow each other. While it lies over the
+    // record it takes the clicks: the arm and the rim wait under it.
+    readonly property real sleeveRise: 68      // from the peek down to its place over the record
+    property real sleeveOut: 0                 // 0 behind the turntable, 1 over the record
+    property real sleeveNudge: 0               // px a sleeve that can't come out gives when pulled
+    property real sleeveUp: 1                  // 0 hidden behind the housing, 1 peeking (after a swap it rises)
+    readonly property bool sleeveOpen: sleeveOut > .5
     readonly property bool sleeveShown: sleeveOn && player.count > 0
+    readonly property bool sleeveCanOpen: lyrics.available || lyrics.playerToggle
     // The clickable strip above the housing (main.cpp adds it to the window's mask)
-    property rect sleevePeekRect: sleeveShown ? Qt.rect(67, 74 - sleevePeek - 8, sleeveSize, sleevePeek + 8) : Qt.rect(0, 0, 0, 0)
+    property rect sleevePeekRect: sleeveShown ? Qt.rect(89, 118 - sleeveRise - 8, 352, sleeveRise - 44 + 8) : Qt.rect(0, 0, 0, 0)
     onSleevePeekRectChanged: windowState.updateMask()
-    NumberAnimation { id: sleeveSettle; target: root; property: "sleeveFold"; easing.type: Easing.OutCubic }
+    NumberAnimation { id: sleeveSettle; target: root; property: "sleeveOut"; easing.type: Easing.OutCubic }
+    NumberAnimation { id: nudgeBack; target: root; property: "sleeveNudge"; to: 0; duration: 260; easing.type: Easing.OutBack }
     function settleSleeve(open) {
         sleeveSettle.stop()
-        const to = open ? 1 : peekFold
-        if (!animate) { sleeveFold = to; return }
-        sleeveSettle.to = to
-        sleeveSettle.duration = Math.round((open ? 420 : 340) * Math.max(.3, Math.abs(to - sleeveFold)) * theme.motionScale)
-        sleeveSettle.start()
+        const to = open ? 1 : 0
+        if (!animate) sleeveOut = to
+        else if (sleeveOut !== to) {
+            sleeveSettle.to = to
+            sleeveSettle.duration = Math.round((open ? 380 : 320) * Math.max(.35, Math.abs(to - sleeveOut)) * theme.motionScale)
+            sleeveSettle.start()
+        }
+        // The player's karaoke follows the sleeve
+        if (lyrics.playerToggle && lyrics.playerEnabled !== open) lyrics.setPlayerEnabled(open)
     }
-    // Lyrics gone (another track of the album without them, a source turned off): the sleeve goes
-    // back, unless they return in a moment (between two tracks every source is asked again)
-    Timer { id: lyricsGone; interval: 1500; onTriggered: if (!lyrics.available && root.sleeveFold > root.peekFold && !sleeveDrag.pressed) root.settleSleeve(false) }
+    // ...and the sleeve follows the player's karaoke
     Connections {
         target: lyrics
+        function onPlayerEnabledChanged() { if (root.sleeveShown && !sleeveDrag.pressed && lyrics.playerEnabled !== root.sleeveOpen) root.settleSleeve(lyrics.playerEnabled) }
         function onLinesChanged() { if (lyrics.available) lyricsGone.stop(); else lyricsGone.restart() }
     }
-    onSleeveShownChanged: if (!sleeveShown) { sleeveSettle.stop(); sleeveFold = peekFold }
+    // Lyrics gone and the player can't bring them (another track without them, a source turned
+    // off): the sleeve goes back, unless they return in a moment (every source is asked anew)
+    Timer { id: lyricsGone; interval: 1500; onTriggered: if (!root.sleeveCanOpen && root.sleeveOut > 0 && !sleeveDrag.pressed) root.settleSleeve(false) }
+    onSleeveShownChanged: if (!sleeveShown) { sleeveSettle.stop(); sleeveOut = 0 } else if (lyrics.playerEnabled) settleSleeve(true)
 
     // Record swap: a new record (another album, a video, a track without an album) slides the old
     // record out, its sleeve in, then the new record
@@ -189,7 +198,7 @@ ApplicationWindow {
     Behavior on ringOuter { enabled: root.animate; ColorAnimation { duration: 500 } }
     Behavior on ringInner { enabled: root.animate; ColorAnimation { duration: 500 } }
     readonly property bool swapRunning: animate && (discSwap.running || discFlip.running)
-    function resetSwap() { if (sleeveFold > peekFold && sleeveFold < 0) sleeveFold = peekFold; swapOffset = 0; outgoingOffset = 0; outgoingOpacity = 0; incomingOpacity = 1; lidOpen = 0; packageOpacity = 0 }
+    function resetSwap() { sleeveUp = 1; swapOffset = 0; outgoingOffset = 0; outgoingOpacity = 0; incomingOpacity = 1; lidOpen = 0; packageOpacity = 0 }
     function presentDisc() {
         presentation.present(player.artwork, player.count ? player.albumKey : "", animate && swapAnimation && visible && windowState.exposed)
     }
@@ -260,66 +269,61 @@ ApplicationWindow {
         x: 45; y: 74; width: 440; height: 440
         surface: root.surface
     }
-    // The previous record's sleeve, leaving with it
+    // The sleeve behind the housing: only its top shows above it
     Sleeve {
-        x: 67 + root.outgoingOffset; y: 74
-        z: fold > 0 ? 21 : -1
-        visible: root.sleeveOn && root.outgoingOpacity > 0
-        opacity: root.outgoingOpacity
-        fold: root.outgoingSleeveFold
-        artwork: presentation.outgoing; surface: root.surface
-        showLyrics: false
-    }
-    Sleeve {
-        id: sleeve
-        x: 67 + root.swapOffset; y: 74
-        // Behind the housing while it leans back, over everything once it has come down
-        z: fold > 0 ? 20 : -1
-        visible: root.sleeveShown
-        fold: root.sleeveFold
+        x: 45; y: 74 - root.sleeveRise * root.sleeveUp + root.sleeveRise * root.sleeveOut + root.sleeveNudge
+        z: -1
+        visible: root.sleeveShown && root.sleeveOut < 1
         artwork: presentation.artwork; surface: root.surface
+    }
+    // The same sleeve over the record, showing as it comes (like the swap's sleeve)
+    Sleeve {
+        x: 45; y: 74 - root.sleeveRise * (1 - root.sleeveOut)
+        z: 20
+        visible: root.sleeveShown && root.sleeveOut > 0
+        opacity: Math.min(1, root.sleeveOut * 1.6)
+        scale: .9 + .1 * root.sleeveOut
+        artwork: presentation.artwork; surface: root.surface
+        back: root.sleeveOut
         lines: lyrics.lines
         position: root.livePosition
+        waiting: lyrics.status === "none" ? qsTr("No lyrics for this track") : qsTr("Looking for the lyrics…")
     }
     MouseArea {
         id: sleeveDrag
         z: 30
         visible: root.sleeveShown
         enabled: !root.swapRunning && !root.flipping
-        x: 67; width: root.sleeveSize
-        y: 74 - root.sleevePeek - 8
-        height: root.sleevePeek + 8 + (root.sleeveOpen || pressed ? root.sleeveSize : 12)
+        x: 89; width: 352
+        y: 118 - root.sleeveRise - 8
+        height: root.sleeveOpen || pressed ? root.sleeveRise + 8 + 352 : root.sleeveRise - 44 + 8 + 10
         preventStealing: true
         cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
         property real startY: 0
-        property real startFold: 0
+        property real startOut: 0
         property real lastY: 0
         property real lastTime: 0
         property real velocity: 0   // px per ms, down is positive
         function sceneY(mouse) { return mapToItem(root.contentItem, mouse.x, mouse.y).y }
         onPressed: mouse => {
-            sleeveSettle.stop()
-            startY = lastY = sceneY(mouse); startFold = root.sleeveFold
+            sleeveSettle.stop(); nudgeBack.stop()
+            startY = lastY = sceneY(mouse); startOut = root.sleeveOut
             lastTime = Date.now(); velocity = 0
         }
         onPositionChanged: mouse => {
             const y = sceneY(mouse), now = Date.now(), dy = y - startY
             if (now > lastTime) velocity = .6 * velocity + .4 * (y - lastY) / (now - lastTime)
             lastY = y; lastTime = now
-            if (lyrics.available)
-                root.sleeveFold = Math.max(root.peekFold - .03, Math.min(1.02, startFold + dy / root.sleeveSize))
-            else {
-                // No lyrics: the sleeve gives a little but stays behind the turntable
-                const give = dy > 0 ? 16 * (1 - Math.exp(-dy / 50)) : -8 * (1 - Math.exp(dy / 50))
-                root.sleeveFold = startFold + give / root.sleeveSize
-            }
+            if (root.sleeveCanOpen || startOut > 0) root.sleeveOut = Math.max(0, Math.min(1, startOut + dy / 140))
+            // Nothing to show: the sleeve gives a little and stays behind the turntable
+            else root.sleeveNudge = dy > 0 ? 14 * (1 - Math.exp(-dy / 50)) : -8 * (1 - Math.exp(dy / 50))
         }
         onReleased: {
-            const opened = startFold > .5
-            const open = lyrics.available && (velocity > .5 ? true : velocity < -.5 ? false : root.sleeveFold > (opened ? .75 : .2))
-            root.settleSleeve(open)
+            nudgeBack.start()
+            const opened = startOut > .5
+            root.settleSleeve(root.sleeveCanOpen && (velocity > .4 ? true : velocity < -.4 ? false : root.sleeveOut > (opened ? .7 : .3)))
         }
-        onCanceled: root.settleSleeve(startFold > .5 && lyrics.available)
+        onCanceled: { nudgeBack.start(); root.settleSleeve(startOut > .5 && root.sleeveCanOpen) }
     }
     // The album sleeve, shown while records are swapped
     PlayerBody {
@@ -429,15 +433,13 @@ ApplicationWindow {
                 // The presenter has already installed the new outgoing image.
                 // Stop the old sequence without releasing that new image.
                 discFlip.stop(); root.resetFlip(); discSwap.stop(); root.resetSwap()
-                sleeveSettle.stop()
-                if (!root.animate || !root.visible || !windowState.exposed) { root.sleeveFold = root.peekFold; presentation.releaseOutgoing(); return }
+                if (!root.animate || !root.visible || !windowState.exposed) { presentation.releaseOutgoing(); return }
                 scrubber.cancelScrub(); root.outgoingAngle = root.spinAngle; root.outgoingRings = root.player.previousRings
                 root.swapOffset = 440; root.outgoingOffset = 0; root.outgoingOpacity = 1; root.incomingOpacity = 0
-                // The sleeve leaves with its record; the new one stands up behind the turntable after
-                // its record has landed (it replaces the album sleeve shown over the deck)
-                root.outgoingSleeveFold = root.sleeveFold
-                root.sleeveFold = root.sleeveOn ? -.0001 : root.peekFold
-                root.packageOpacity = root.sleeveOn ? 0 : 1
+                root.packageOpacity = 1
+                // The sleeve behind the turntable leaves for the swap and rises again once the new
+                // record has landed (and comes out again when the player's karaoke is on)
+                sleeveSettle.stop(); root.sleeveOut = 0; root.sleeveUp = 0
                 discSwap.start()
             }
         }
@@ -453,11 +455,9 @@ ApplicationWindow {
                 NumberAnimation { target: root; property: "incomingOpacity"; to: 1; duration: Style.enter }
                 NumberAnimation { target: root; property: "packageOpacity"; to: 0; duration: Style.hero }
             }
-            ParallelAnimation {
-                NumberAnimation { target: root; property: "lidOpen"; to: 0; duration: Style.exit }
-                NumberAnimation { target: root; property: "sleeveFold"; to: root.peekFold; duration: Style.hero; easing.type: Easing.OutBack }
-            }
-            onFinished: { root.resetSwap(); presentation.releaseOutgoing() }
+            NumberAnimation { target: root; property: "lidOpen"; to: 0; duration: Style.exit }
+            NumberAnimation { target: root; property: "sleeveUp"; to: 1; duration: Style.hero; easing.type: Easing.OutBack }
+            onFinished: { root.resetSwap(); presentation.releaseOutgoing(); if (root.sleeveShown && lyrics.playerEnabled) root.settleSleeve(true) }
         }
         ProgressRing {
             anchors.fill: parent
