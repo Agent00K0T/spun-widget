@@ -28,15 +28,4 @@
         <translation>Тяни иглу для перемотки · Shift — точнее</translation>
     </message>
 </context>
-<context>
-    <name>Main</name>
-    <message>
-        <source>No lyrics for this track</source>
-        <translation>У этого трека нет слов</translation>
-    </message>
-    <message>
-        <source>Looking for the lyrics…</source>
-        <translation>Ищу слова…</translation>
-    </message>
-</context>
 </TS>

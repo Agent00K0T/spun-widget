@@ -90,35 +90,3 @@ entry = "anchor.luau"
   label_key = "settings.swap_animation.label"
   description_key = "settings.swap_animation.description"
   default   = true
-
-  # The sleeve with the lyrics and the sources of the lyrics (src/lyrics.h)
-  [[desktop_widget.setting]]
-  key       = "lyrics"
-  type      = "bool"
-  label_key = "settings.lyrics.label"
-  description_key = "settings.lyrics.description"
-  default   = true
-
-  [[desktop_widget.setting]]
-  key       = "lyrics_player"
-  type      = "bool"
-  label_key = "settings.lyrics_player.label"
-  description_key = "settings.lyrics_player.description"
-  default   = true
-  visible_when = { key = "lyrics", values = ["true"] }
-
-  [[desktop_widget.setting]]
-  key       = "lyrics_files"
-  type      = "bool"
-  label_key = "settings.lyrics_files.label"
-  description_key = "settings.lyrics_files.description"
-  default   = true
-  visible_when = { key = "lyrics", values = ["true"] }
-
-  [[desktop_widget.setting]]
-  key       = "lyrics_lrclib"
-  type      = "bool"
-  label_key = "settings.lyrics_lrclib.label"
-  description_key = "settings.lyrics_lrclib.description"
-  default   = false
-  visible_when = { key = "lyrics", values = ["true"] }

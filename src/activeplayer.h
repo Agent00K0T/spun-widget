@@ -88,14 +88,6 @@ public:
     Q_INVOKABLE void pause() { call("Pause"); }
     Q_INVOKABLE void next() { if (m_canNext) call("Next"); }
     Q_INVOKABLE void seek(qint64 milliseconds);
-    // What the lyrics look-up needs (lyrics.cpp)
-    QString service() const { return m_service; }
-    QString serviceOwner() const { return m_serviceOwner; }
-    QString trackId() const { return m_track; }
-    QString title() const { return m_title; }
-    QString artist() const { return m_artist; }
-    QString album() const { return m_album; }
-    QString pageUrl() const { return m_pageUrl; }
     // The position right now (the property only notifies every 200 ms)
     Q_INVOKABLE qint64 currentPosition() const { return position(); }
 signals:

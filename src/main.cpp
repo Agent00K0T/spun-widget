@@ -1,7 +1,6 @@
 // Spun Widget: the record player of Spun (https://github.com/yappologistic/Spun, commit d4448ec)
 // as a desktop widget for Hyprland + Noctalia, showing and controlling the active MPRIS player.
 #include "activeplayer.h"
-#include "lyrics.h"
 #include "disc.h"
 #include "playerbody.h"
 #include "theme.h"
@@ -45,8 +44,6 @@ public:
         if (window->isExposed() != m_exposed) { m_exposed = window->isExposed(); emit exposureChanged(); }
     }
     bool exposed() const { return m_exposed; }
-    // The clickable area changed (Main.qml: sleevePeekRect)
-    Q_INVOKABLE void updateMask() { emit maskRequested(); }
     bool eventFilter(QObject *object, QEvent *event) override {
         if (event->type() == QEvent::Expose)
             if (auto *window = qobject_cast<QWindow *>(object); window && window->isExposed() != m_exposed) {
@@ -56,7 +53,6 @@ public:
     }
 signals:
     void exposureChanged();
-    void maskRequested();
 private:
     bool m_exposed = false;
 };
@@ -140,6 +136,8 @@ static std::optional<NoctaliaFrame> noctaliaFrame() {
     return std::nullopt;
 }
 
+// The scene is 530×530 logical units (the turntable occupies the 440 px square at (45, 74)), with
+// room at its sides for the sleeve that brings a record (Main.qml).
 
 int main(int argc, char **argv) {
     qputenv("QT_QUICK_CONTROLS_STYLE", "Basic");
@@ -164,8 +162,6 @@ int main(int argc, char **argv) {
     qmlRegisterType<ProgressRing>("SpunWidget", 1, 0, "ProgressRing");
     QQmlApplicationEngine engine;
     engine.rootContext()->setContextProperty("activePlayer", &player);
-    Lyrics lyrics(&player);
-    engine.rootContext()->setContextProperty("lyrics", &lyrics);
     engine.rootContext()->setContextProperty("theme", &theme);
     engine.rootContext()->setContextProperty("presentation", &presentation);
     WindowState windowState;
@@ -190,10 +186,10 @@ int main(int argc, char **argv) {
         layer->setCloseOnDismissed(false);
     }
     app.setQuitOnLastWindowClosed(false);
-    // Room around the scene (Main.qml: padLeft, padTop, padRight) for the sleeve's flight
-    const double padLeft = window->property("padLeft").toDouble(), padTop = window->property("padTop").toDouble();
+    // Room at the sides of the scene (Main.qml: padLeft, padRight) for the sleeve that brings a record
+    const double padLeft = window->property("padLeft").toDouble();
     const QSizeF full(window->property("windowWidth").toDouble(), window->property("windowHeight").toDouble());
-    const auto fit = [window, padLeft, padTop, full](double scale) {
+    const auto fit = [window, padLeft, full](double scale) {
         window->setProperty("widgetScale", scale);
         window->resize(qRound(full.width() * scale), qRound(full.height() * scale));
         // Scale the scene, never QQuickWindow's input-coordinate root.
@@ -204,13 +200,10 @@ int main(int argc, char **argv) {
         }
         // Clicks outside the turntable fall through to the desktop.
         QPainterPath housing; housing.addRoundedRect(QRectF(45, 74, 440, 440), 28, 28);
-        // The lyrics sleeve peeks out above the housing (Main.qml: sleevePeekRect)
-        const QRectF peek = window->property("sleevePeekRect").toRectF();
-        if (!peek.isEmpty()) housing.addRect(peek);
-        QTransform zoom; zoom.scale(scale, scale); zoom.translate(padLeft, padTop);
-        window->setMask(zoom.map(QRegion(housing.simplified().toFillPolygon().toPolygon())));
+        QTransform zoom; zoom.scale(scale, scale); zoom.translate(padLeft, 0);
+        window->setMask(zoom.map(QRegion(housing.toFillPolygon().toPolygon())));
     };
-    const auto place = [window, layer, &app, fit, padLeft, padTop] {
+    const auto place = [window, layer, &app, fit, padLeft] {
         const auto frame = noctaliaFrame();
         // Missing settings fall back to the defaults in Main.qml (the plugin's defaults)
         QVariantMap settings = frame ? frame->settings : QVariantMap();
@@ -226,17 +219,15 @@ int main(int argc, char **argv) {
         const double scale = qBound(0.2, qMin(frame->width * fx, frame->height * fy) / 440.0, 3.0);
         fit(scale);
         const double left = frame->cx * fx - 220 * scale - (45 + padLeft) * scale;
-        const double top = frame->cy * fy - 220 * scale - (74 + padTop) * scale;
+        const double top = frame->cy * fy - 220 * scale - 74 * scale;
         layer->setAnchors(LayerShellQt::Window::Anchors(LayerShellQt::Window::AnchorTop | LayerShellQt::Window::AnchorLeft));
         layer->setMargins(QMargins(qRound(left), qRound(top), 0, 0));
         // Where the housing is on the screen (compared with the editor's snapshot, see below)
-        window->setProperty("housingRect", QRect(area.x() + qRound(left + (45 + padLeft) * scale), area.y() + qRound(top + (74 + padTop) * scale), qRound(440 * scale), qRound(440 * scale)));
+        window->setProperty("housingRect", QRect(area.x() + qRound(left + (45 + padLeft) * scale), area.y() + qRound(top + 74 * scale), qRound(440 * scale), qRound(440 * scale)));
         // A paused, static widget draws no frames; commit the new position now
         window->requestUpdate();
     };
     place();
-    // The sleeve comes and goes with its setting: the clickable area follows
-    QObject::connect(&windowState, &WindowState::maskRequested, window, [window, fit] { fit(window->property("widgetScale").toDouble()); });
     // Noctalia rewrites its settings file when a widget is moved; follow it live.
     auto *watcher = new QFileSystemWatcher(window);
     auto *debounce = new QTimer(window);
@@ -317,8 +308,8 @@ int main(int argc, char **argv) {
         if (image.isNull()) return;
         // Only the turntable's housing: the frame stands for it
         const double f = double(image.width()) / window->property("windowWidth").toDouble();
-        const double x0 = 45 + window->property("padLeft").toDouble(), y0 = 74 + window->property("padTop").toDouble();
-        preview.image = image.copy(qRound(x0 * f), qRound(y0 * f), qRound(440 * f), qRound(440 * f));
+        const double x0 = 45 + window->property("padLeft").toDouble();
+        preview.image = image.copy(qRound(x0 * f), qRound(74 * f), qRound(440 * f), qRound(440 * f));
         preview.settings = window->property("widgetSettings");
         preview.misses = 0; preview.quiet.setRemainingTime(800);
         // Alternating names: the frame reloads an image only when its path changes

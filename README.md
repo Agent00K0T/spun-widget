@@ -90,49 +90,14 @@ In Noctalia's widget editor, open the settings of the Spun Widget:
 | Only players | parts of player names (`firefox`, `vlc`…, as `playerctl -l` lists them); empty for any |
 | Ignored players | players never shown, even when they match Only players |
 | Record swap animation | on / off |
-| Lyrics sleeve | on / off |
-| Lyrics from the player / .lrc files / Look up on lrclib.net | where the lyrics come from (lrclib.net is off by default) |
 
 Changes apply at once.
-
-## Lyrics sleeve
-
-The record's sleeve stands behind the turntable, its top showing above the housing. When the track
-has timed lyrics, pull the sleeve down: it comes over the record, and its back (the cover, darkened)
-shows the lyrics, each word lit as it is sung. Push it up and it stands behind the turntable again.
-Without lyrics the sleeve only gives a little. While the sleeve lies on the record, the needle and the
-rim are under it. When the album changes, the sleeve leaves with its record.
-
-Sources, best first:
-
-1. **The player**, over D-Bus. A player adds the interface `io.github.agent00k0t.Spun.Lyrics1` to its
-   MPRIS object (`/org/mpris/MediaPlayer2`) with one read-only property `Lyrics` (`s`), a JSON text,
-   and signals its changes with `org.freedesktop.DBus.Properties.PropertiesChanged`:
-
-   ```json
-   {"trackid": "/the/mpris/trackid", "lines": [
-     {"start": 12000, "end": 15400, "words": [{"start": 12000, "end": 12500, "text": "Hello"}, …]}
-   ]}
-   ```
-
-   Times are in ms; `trackid` is the track's `mpris:trackid` (other tracks' lyrics are ignored); a line
-   may give `"text"` instead of `words`. An empty `lines` means the track has no lyrics; an empty
-   string means not known yet.
-
-   A player whose lyrics can be turned on and off adds a read-write property `Enabled` (`b`): then
-   the sleeve comes out when the player turns its lyrics on, and pulling the sleeve out (or pushing
-   it back) turns them on (off) in the player. Libra Music does both.
-2. **An `.lrc` file** with the same name next to a local music file (plain or enhanced LRC).
-3. **[lrclib.net](https://lrclib.net)**, by artist, title, album and length (off by default).
-
-Lines without word times get word times spread over the line.
 
 ## Privacy
 
 For YouTube videos the widget asks YouTube for the video's chapters (one small request per video,
 without an account or cookies), and for the next video's chapters near the end of a video.
-Turn off **YouTube chapters** and it makes no requests to YouTube. With **Look up on lrclib.net**
-on, it sends the artist, title, album and length of each track to lrclib.net.
+Turn off **YouTube chapters** and it makes no requests at all.
 
 ## How it works
 

@@ -4,7 +4,7 @@
 -- Noctalia saves widget settings to its file only when the settings menu closes, but it rebuilds
 -- this script on every setting change, so the top level runs again with the new values: it hands
 -- them to the program at once through <pluginDataDir>/settings.json.
-local keys = { "player_color", "record_color", "chapter_color", "progress_color", "chapters", "players", "ignored_players", "swap_animation", "lyrics", "lyrics_player", "lyrics_files", "lyrics_lrclib" }
+local keys = { "player_color", "record_color", "chapter_color", "progress_color", "chapters", "players", "ignored_players", "swap_animation" }
 
 local function encode(value)
   if type(value) == "boolean" then return value and "true" or "false" end
