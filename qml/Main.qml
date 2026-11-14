@@ -162,12 +162,33 @@ ApplicationWindow {
     // turntable with the record inside; slides off to the left, tilting, leaving the record, which
     // settles on the platter; flies up over the turntable in an arc; and comes down behind it to
     // peek out, slightly tilted. Offsets from its place over the record, in scene units.
-    property real flyX: 0
-    property real flyY: 0
-    property real flyAngle: 0
-    property real flyOpacity: 1
-    property bool flyFront: true
-    property real recordLift: 0               // the new record above the platter before it settles
+    // One smooth path through key poses (a Hermite spline, no stops between the steps): time,
+    // offset x/y, angle, scale (the sleeve is bigger than the record lying on the turntable, and
+    // smaller as it goes behind it), tangent factor (small: it slows down there)
+    readonly property var flyKeys: [
+        { t: 0,    x: 520, y: 0,    a: 0,  s: 1.12, m: 1 },
+        { t: .24,  x: 0,   y: 0,    a: 0,  s: 1.12, m: .12 },   // lies on the turntable
+        { t: .52,  x: -330, y: -12, a: -9, s: 1.1,  m: 1 },     // slid off, the record left behind
+        { t: .78,  x: -70, y: -470, a: 12, s: 1.0,  m: 1 },     // over the turntable
+        { t: 1,    x: 0,   y: -68,  a: 3,  s: .96,  m: 0 }      // behind it, peeking
+    ]
+    property real flyT: 0
+    readonly property var flyPose: {
+        const k = flyKeys, t = Math.max(0, Math.min(1, flyT))
+        let i = 0
+        while (i < k.length - 2 && t > k[i + 1].t) ++i
+        const a = k[i], b = k[i + 1], h = b.t - a.t, u = (t - a.t) / h
+        const slope = (j, f) => (j <= 0 || j >= k.length - 1) ? 0 : k[j].m * (k[j + 1][f] - k[j - 1][f]) / (k[j + 1].t - k[j - 1].t)
+        const h00 = 2*u*u*u - 3*u*u + 1, h10 = u*u*u - 2*u*u + u, h01 = -2*u*u*u + 3*u*u, h11 = u*u*u - u*u
+        const pose = {}
+        for (const f of ["x", "y", "a", "s"]) pose[f] = h00 * a[f] + h10 * h * slope(i, f) + h01 * b[f] + h11 * h * slope(i + 1, f)
+        return pose
+    }
+    readonly property real flyOpacity: Math.min(1, flyT / .07)
+    // In front of the turntable until it is over it, then behind
+    readonly property bool flyFront: flyT < .8
+    // The new record above the platter while in the sleeve, settling as the sleeve leaves it
+    readonly property real recordLift: sleeveSwapping ? 1 - Math.max(0, Math.min(1, (flyT - .34) / .2)) : 0
     readonly property real peekAngle: 3
     function sleeveTime(ms) { return sleeveOn ? Math.round(ms * theme.motionScale) : 0 }
     readonly property bool sleeveOpen: sleeveOut > .5
@@ -219,7 +240,7 @@ ApplicationWindow {
     Behavior on ringOuter { enabled: root.animate; ColorAnimation { duration: 500 } }
     Behavior on ringInner { enabled: root.animate; ColorAnimation { duration: 500 } }
     readonly property bool swapRunning: animate && (discSwap.running || discFlip.running)
-    function resetSwap() { outgoingSleeveOut = 0; flyX = 0; flyY = 0; flyAngle = 0; flyOpacity = 1; flyFront = true; recordLift = 0; swapOffset = 0; outgoingOffset = 0; outgoingOpacity = 0; incomingOpacity = 1; lidOpen = 0; packageOpacity = 0 }
+    function resetSwap() { outgoingSleeveOut = 0; flyT = 0; swapOffset = 0; outgoingOffset = 0; outgoingOpacity = 0; incomingOpacity = 1; lidOpen = 0; packageOpacity = 0 }
     // A new album's record waits for its cover (at most 2 s): the swap's sleeve shows it
     property string presentedKey: ""
     property bool artWaitDone: false
@@ -316,11 +337,12 @@ ApplicationWindow {
         }
         // The new sleeve in flight during a swap
         Sleeve {
-            x: 45 + root.flyX; y: 74 + root.flyY
+            x: 45 + root.flyPose.x; y: 74 + root.flyPose.y
             z: root.flyFront ? 20 : -1
             visible: root.sleeveSwapping
             opacity: root.flyOpacity
-            rotation: root.flyAngle
+            rotation: root.flyPose.a
+            scale: root.flyPose.s
             artwork: presentation.artwork; surface: root.surface
         }
         // The sleeve behind the housing: only its top shows above it
@@ -450,7 +472,8 @@ ApplicationWindow {
             }
             Item {
                 anchors.centerIn: parent; width: 410; height: 410
-                opacity: root.incomingOpacity
+                // With the sleeve the new record shows once the sleeve that holds it covers the platter
+                opacity: root.sleeveSwapping ? (root.flyT >= .2 ? 1 : 0) : root.incomingOpacity
                 scale: 1 + .05 * root.flipLift + .06 * root.recordLift
                 // Past edge-on the other side faces up, so the turn continues from -90° and the label
                 // is not mirrored
@@ -506,7 +529,7 @@ ApplicationWindow {
                     sleeveSettle.stop(); nudgeBack.stop(); root.sleeveNudge = 0
                     root.outgoingSleeveOut = root.sleeveOn ? root.sleeveOut : 0
                     root.sleeveOut = 0
-                    root.flyX = 520; root.flyY = 0; root.flyAngle = 0; root.flyOpacity = 0; root.flyFront = true
+                    root.flyT = 0
                     root.packageOpacity = root.sleeveOn ? 0 : 1
                     discSwap.start()
                 }
@@ -517,9 +540,6 @@ ApplicationWindow {
                 ParallelAnimation {
                     NumberAnimation { target: root; property: "outgoingOffset"; to: -440; duration: Style.enter; easing.type: Easing.BezierSpline; easing.bezierCurve: Style.exitCurve }
                     NumberAnimation { target: root; property: "outgoingOpacity"; to: 0; duration: Style.enter }
-                    // 1. The new sleeve comes in from the right and lies on the turntable
-                    NumberAnimation { target: root; property: "flyX"; from: 520; to: 0; duration: root.sleeveTime(420); easing.type: Easing.OutCubic }
-                    NumberAnimation { target: root; property: "flyOpacity"; from: 0; to: 1; duration: root.sleeveTime(160) }
                 }
                 // Without the sleeve: Spun's own arrival (the record slides in, the album sleeve fades)
                 ParallelAnimation {
@@ -527,31 +547,8 @@ ApplicationWindow {
                     NumberAnimation { target: root; property: "incomingOpacity"; to: 1; duration: root.sleeveOn ? 0 : Style.enter }
                     NumberAnimation { target: root; property: "packageOpacity"; to: 0; duration: root.sleeveOn ? 0 : Style.hero }
                 }
-                // 2. It lies there a moment, the record inside it, lifted
-                ScriptAction { script: root.recordLift = root.sleeveOn ? 1 : 0 }
-                PauseAnimation { duration: root.sleeveTime(140) }
-                // 3. It slides off to the left, tilting; the record stays and settles on the platter
-                ParallelAnimation {
-                    NumberAnimation { target: root; property: "flyX"; from: 0; to: -330; duration: root.sleeveTime(480); easing.type: Easing.InOutCubic }
-                    NumberAnimation { target: root; property: "flyAngle"; from: 0; to: -9; duration: root.sleeveTime(480); easing.type: Easing.InOutSine }
-                    SequentialAnimation {
-                        PauseAnimation { duration: root.sleeveTime(260) }
-                        NumberAnimation { target: root; property: "recordLift"; from: 1; to: 0; duration: root.sleeveTime(260); easing.type: Easing.InQuad }
-                    }
-                }
-                // 4. It flies up over the turntable in an arc, turning the other way
-                ParallelAnimation {
-                    NumberAnimation { target: root; property: "flyX"; from: -330; to: -40; duration: root.sleeveTime(520); easing.type: Easing.InOutSine }
-                    NumberAnimation { target: root; property: "flyY"; from: 0; to: -430; duration: root.sleeveTime(520); easing.type: Easing.OutCubic }
-                    NumberAnimation { target: root; property: "flyAngle"; from: -9; to: 12; duration: root.sleeveTime(520); easing.type: Easing.InOutSine }
-                }
-                // 5. Clear of the turntable it goes behind it, comes down and peeks out
-                ScriptAction { script: root.flyFront = false }
-                ParallelAnimation {
-                    NumberAnimation { target: root; property: "flyX"; from: -40; to: 0; duration: root.sleeveTime(420); easing.type: Easing.OutCubic }
-                    NumberAnimation { target: root; property: "flyY"; from: -430; to: -root.sleeveRise; duration: root.sleeveTime(420); easing.type: Easing.OutCubic }
-                    NumberAnimation { target: root; property: "flyAngle"; from: 12; to: root.peekAngle; duration: root.sleeveTime(420); easing.type: Easing.OutBack }
-                }
+                // The new sleeve's flight (flyKeys)
+                NumberAnimation { target: root; property: "flyT"; from: 0; to: 1; duration: root.sleeveTime(2100); easing.type: Easing.InOutSine }
                 NumberAnimation { target: root; property: "lidOpen"; to: 0; duration: Style.exit }
                 onFinished: { root.resetSwap(); presentation.releaseOutgoing(); if (root.sleeveShown && lyrics.playerEnabled) root.settleSleeve(true) }
             }
