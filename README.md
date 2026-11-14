@@ -98,7 +98,7 @@ Changes apply at once.
 ## Lyrics sleeve
 
 The record's sleeve stands behind the turntable, its top showing above the housing. When the track
-has timed lyrics, pull the sleeve down: it falls over the record, and its back (the cover, darkened)
+has timed lyrics, pull the sleeve down: it comes over the record, and its back (the cover, darkened)
 shows the lyrics, each word lit as it is sung. Push it up and it stands behind the turntable again.
 Without lyrics the sleeve only gives a little. While the sleeve lies on the record, the needle and the
 rim are under it. When the album changes, the sleeve leaves with its record.
@@ -117,7 +117,11 @@ Sources, best first:
 
    Times are in ms; `trackid` is the track's `mpris:trackid` (other tracks' lyrics are ignored); a line
    may give `"text"` instead of `words`. An empty `lines` means the track has no lyrics; an empty
-   string means not known yet. Libra Music does this.
+   string means not known yet.
+
+   A player whose lyrics can be turned on and off adds a read-write property `Enabled` (`b`): then
+   the sleeve comes out when the player turns its lyrics on, and pulling the sleeve out (or pushing
+   it back) turns them on (off) in the player. Libra Music does both.
 2. **An `.lrc` file** with the same name next to a local music file (plain or enhanced LRC).
 3. **[lrclib.net](https://lrclib.net)**, by artist, title, album and length (off by default).
 
