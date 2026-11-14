@@ -304,24 +304,32 @@ ApplicationWindow {
         property real lastY: 0
         property real lastTime: 0
         property real velocity: 0   // px per ms, down is positive
+        property bool moved: false
         function sceneY(mouse) { return mapToItem(root.contentItem, mouse.x, mouse.y).y }
         onPressed: mouse => {
             sleeveSettle.stop(); nudgeBack.stop()
-            startY = lastY = sceneY(mouse); startOut = root.sleeveOut
+            startY = lastY = sceneY(mouse); startOut = root.sleeveOut; moved = false
             lastTime = Date.now(); velocity = 0
         }
         onPositionChanged: mouse => {
             const y = sceneY(mouse), now = Date.now(), dy = y - startY
             if (now > lastTime) velocity = .6 * velocity + .4 * (y - lastY) / (now - lastTime)
             lastY = y; lastTime = now
-            if (root.sleeveCanOpen || startOut > 0) root.sleeveOut = Math.max(0, Math.min(1, startOut + dy / 140))
+            // From behind the turntable it comes out whichever way it is pulled (up out of the gap or
+            // down over the record); once out, pushing it up puts it back
+            moved = moved || Math.abs(dy) > 4
+            const pull = startOut > .5 ? dy : Math.abs(dy)
+            if (root.sleeveCanOpen || startOut > 0) root.sleeveOut = Math.max(0, Math.min(1, startOut + pull / 140))
             // Nothing to show: the sleeve gives a little and stays behind the turntable
             else root.sleeveNudge = dy > 0 ? 14 * (1 - Math.exp(-dy / 50)) : -8 * (1 - Math.exp(dy / 50))
         }
         onReleased: {
             nudgeBack.start()
             const opened = startOut > .5
-            root.settleSleeve(root.sleeveCanOpen && (velocity > .4 ? true : velocity < -.4 ? false : root.sleeveOut > (opened ? .7 : .3)))
+            // A click on the peeking sleeve takes it out
+            if (!moved) { if (!opened) root.settleSleeve(root.sleeveCanOpen); return }
+            const speed = opened ? velocity : Math.abs(velocity)
+            root.settleSleeve(root.sleeveCanOpen && (speed > .4 ? true : speed < -.4 ? false : root.sleeveOut > (opened ? .7 : .3)))
         }
         onCanceled: { nudgeBack.start(); root.settleSleeve(startOut > .5 && root.sleeveCanOpen) }
     }
