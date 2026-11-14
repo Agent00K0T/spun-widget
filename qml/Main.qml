@@ -161,7 +161,8 @@ ApplicationWindow {
     property real sleeveX: 0
     property real sleeveOpacity: 0
     property real sleeveAngle: 0
-    readonly property real sleeveScale: 1.08
+    // Big enough to cover the platter and its rim (the recess is 396 across, the sleeve 352)
+    readonly property real sleeveScale: 1.16
     readonly property bool sleeveFlying: animate && discSwap.running
     // The new record shows once the sleeve that holds it covers the platter
     property bool sleeveGave: false
@@ -176,17 +177,29 @@ ApplicationWindow {
         artWait.stop(); artWaitDone = false; presentedKey = key
         presentation.present(player.artwork, player.count ? player.albumKey : "", animate && swapAnimation && visible && windowState.exposed)
     }
-    onAnimateChanged: if (!animate) { discSwap.stop(); resetSwap(); presentation.releaseOutgoing(); discFlip.stop(); resetFlip() }
+    onAnimateChanged: if (!animate) { discSwap.stop(); resetSwap(); presentation.releaseOutgoing(); discFlip.stop(); resetFlip(); flipHoldArt = false; flipPending = false; flipWait.stop() }
     Connections {
         target: root.player
         function onTrackChanged() { scrubber.cancelScrub(); trackSettle.restart() }
-        function onArtworkChanged() { if (!trackSettle.running) Qt.callLater(root.presentDisc) }
+        function onArtworkChanged() {
+            if (!trackSettle.running) Qt.callLater(root.presentDisc)
+            // A flip waiting for the next track's own cover: it is here
+            if (root.flipPending && !root.player.artworkLoading) { flipWait.stop(); root.flipPending = false; root.flipDisc() }
+        }
     }
 
     // Record flip: the next track from the same album (played on or switched to) turns the record
     // over. The arm goes to the rest, the record lifts off the platter, turns over to its other side
-    // and lands again, then the arm returns to the groove.
+    // and lands again, then the arm returns to the groove. Lifted, the record is above the spindle.
+    // A track of the album with its own cover shows it on the record's other side: the old cover
+    // stays until the record is edge-on, and the flip waits for the new cover (at most 2 s).
     property real flipLift: 0
+    property var flipHeldArt
+    property bool flipHoldArt: false
+    property bool flipPending: false
+    property bool flipWaitDone: false
+    Timer { id: flipWait; interval: 2000; onTriggered: { root.flipPending = false; root.flipWaitDone = true; root.flipDisc(); root.flipWaitDone = false } }
+    onFlipAngleChanged: if (flipAngle >= 90) flipHoldArt = false
     property real flipAngle: 0
     readonly property bool flipping: animate && discFlip.running
     // The track on the record and its album
@@ -196,7 +209,7 @@ ApplicationWindow {
         const track = player.count ? player.songKey : ""
         const sameAlbum = track !== "" && knownTrack !== "" && track !== knownTrack && player.albumId !== "" && player.albumId === knownAlbum
         knownTrack = track; knownAlbum = track ? player.albumId : ""
-        if (sameAlbum) flipDisc()
+        if (sameAlbum) { flipHeldArt = presentation.artwork; flipHoldArt = true; flipDisc() }
     }
     // Browsers drop the track (or its album) for a moment between two tracks, and the widget may
     // even follow another player meanwhile, so the track is taken once it has stayed for a while
@@ -204,7 +217,8 @@ ApplicationWindow {
     function resetFlip() { flipLift = 0; flipAngle = 0 }
     function flipDisc() {
         // A record that is still being swapped in is not turned over
-        if (!animate || !swapAnimation || !visible || !windowState.exposed || discSwap.running) return
+        if (!animate || !swapAnimation || !visible || !windowState.exposed || discSwap.running) { flipHoldArt = false; return }
+        if (player.artworkLoading && !flipWaitDone) { flipPending = true; flipWait.start(); return }
         scrubber.cancelScrub(); discFlip.stop(); resetFlip()
         discFlip.start()
     }
@@ -215,7 +229,7 @@ ApplicationWindow {
         NumberAnimation { target: root; property: "flipLift"; to: 1; duration: Style.hero; easing.type: Easing.BezierSpline; easing.bezierCurve: Style.standardCurve }
         NumberAnimation { target: root; property: "flipAngle"; to: 180; duration: 800; easing.type: Easing.InOutCubic }
         NumberAnimation { target: root; property: "flipLift"; to: 0; duration: Style.hero; easing.type: Easing.BezierSpline; easing.bezierCurve: Style.standardCurve }
-        onFinished: root.resetFlip()
+        onFinished: { root.resetFlip(); root.flipHoldArt = false }
     }
 
     // Record spin (33⅓ rpm) and the wave of the progress ring, on Qt's frame clock
@@ -257,8 +271,11 @@ ApplicationWindow {
         }
         Item {
             id: platter
+            // The lifted record goes over the spindle, the lid strip and the resting arm
+            z: root.flipLift > 0 ? 2 : 0
             x: 45 + 220 * (1 - root.mediumScale); y: 74 + 220 * (1 - root.mediumScale)
-            width: 440; height: 440; clip: true
+            // Not clipped: the old record slides out past the housing (into the room at its side)
+            width: 440; height: 440
             scale: root.mediumScale
             transformOrigin: Item.TopLeft
             // Shadow is circular, so the player keeps its silhouette on any wallpaper.
@@ -320,7 +337,7 @@ ApplicationWindow {
                     }
                 ]
                 enabled: !root.swapRunning
-                Disc { anchors.fill: parent; artwork: presentation.artwork; rotation: root.spinAngle; tintFromArt: root.recordColor === "cover"; tint: root.recordColor === "system" ? root.accent : "transparent" }
+                Disc { anchors.fill: parent; artwork: root.flipHoldArt ? root.flipHeldArt : presentation.artwork; rotation: root.spinAngle; tintFromArt: root.recordColor === "cover"; tint: root.recordColor === "system" ? root.accent : "transparent" }
                 // YouTube chapters below the lighting overlay, so the record's sheen passes over them
                 // like over the label
                 Loader {
@@ -354,7 +371,7 @@ ApplicationWindow {
                 function onSwapRequested() {
                     // The presenter has already installed the new outgoing image.
                     // Stop the old sequence without releasing that new image.
-                    discFlip.stop(); root.resetFlip(); discSwap.stop(); root.resetSwap()
+                    discFlip.stop(); root.resetFlip(); root.flipHoldArt = false; root.flipPending = false; flipWait.stop(); discSwap.stop(); root.resetSwap()
                     if (!root.animate || !root.visible || !windowState.exposed) { presentation.releaseOutgoing(); return }
                     scrubber.cancelScrub(); root.outgoingAngle = root.spinAngle; root.outgoingRings = root.player.previousRings
                     root.swapOffset = 0; root.outgoingOffset = 0; root.outgoingOpacity = 1; root.incomingOpacity = 0
@@ -378,9 +395,13 @@ ApplicationWindow {
                 PauseAnimation { duration: Style.enter }
                 // ...and it leaves to the left like Spun's old record, tilting, the record staying
                 ParallelAnimation {
-                    NumberAnimation { target: root; property: "sleeveX"; from: 0; to: -440; duration: Style.hero; easing.type: Easing.BezierSpline; easing.bezierCurve: Style.exitCurve }
+                    // It fades out while still near the turntable, not far beside it
+                    NumberAnimation { target: root; property: "sleeveX"; from: 0; to: -280; duration: Style.hero; easing.type: Easing.BezierSpline; easing.bezierCurve: Style.exitCurve }
                     NumberAnimation { target: root; property: "sleeveAngle"; from: 0; to: -8; duration: Style.hero; easing.type: Easing.BezierSpline; easing.bezierCurve: Style.exitCurve }
-                    NumberAnimation { target: root; property: "sleeveOpacity"; from: 1; to: 0; duration: Style.hero; easing.type: Easing.InQuad }
+                    SequentialAnimation {
+                        PauseAnimation { duration: Math.round(Style.hero * .3) }
+                        NumberAnimation { target: root; property: "sleeveOpacity"; from: 1; to: 0; duration: Math.round(Style.hero * .5); easing.type: Easing.OutQuad }
+                    }
                 }
                 onFinished: { root.resetSwap(); presentation.releaseOutgoing() }
             }

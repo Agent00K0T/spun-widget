@@ -46,7 +46,11 @@ static QString videoKey(const QString &pageUrl) {
 QString ActivePlayer::albumId() const {
     const auto list = QUrlQuery(QUrl(m_pageUrl)).queryItemValue("list");
     if (list.startsWith("OLAK5uy_") && videoKey(m_pageUrl).startsWith("youtube:")) return "youtube-album:"+list;
-    return m_album.isEmpty() ? QString{} : m_album+"|"+artKey();
+    // The album and its artist tell the album when the player gives that artist, so a track with
+    // its own cover is still on the album's record (turned over, its cover on the other side).
+    // Otherwise the cover stands in for the artist (albums of the same name).
+    if (m_album.isEmpty()) return {};
+    return m_album+"|"+(m_albumArtist.isEmpty() ? artKey() : "artist:"+m_albumArtist);
 }
 
 // YouTube plays muted previews of the videos under the pointer on its home, search and channel
@@ -157,7 +161,7 @@ void ActivePlayer::clearPlayback() {
     m_preview = false;
     m_pageUrl.clear(); m_pageKey.clear(); m_staleLength = 0;
     if (!m_chapters.isEmpty()) { m_chapters.clear(); emit chaptersChanged(); }
-    m_available = m_playing = false; m_title.clear(); m_artist.clear(); m_album.clear();
+    m_available = m_playing = false; m_title.clear(); m_artist.clear(); m_album.clear(); m_albumArtist.clear();
     m_position = m_duration = 0; m_track.clear(); m_artUrl = QUrl(); loadArt({});
     emit trackChanged(); emit playingChanged(); emit positionChanged();
 }
@@ -218,6 +222,7 @@ void ActivePlayer::apply(const QVariantMap &v) {
         // Firefox has one trackid for all tracks: a new title is a new track as well
         if (identityChanged) { m_position = 0; m_clock.restart(); }
         m_title = title; m_artist = artist; m_album = album; m_track = track; m_duration = duration;
+        m_albumArtist = unwrap(meta.value("xesam:albumArtist")).toStringList().join(", ");
         if (pageUrl != m_pageUrl) {
             m_previousRings = {{"chapters", m_chapters}, {"duration", previousDuration}, {"position", previousPosition},
                                {"outer", m_ringOuter}, {"inner", m_ringInner}};

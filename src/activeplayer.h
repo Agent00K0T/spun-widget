@@ -130,7 +130,7 @@ private:
     bool m_available = false, m_playing = false, m_refreshing = false;
     bool m_canSeek = false, m_canNext = false;
     QString m_playbackStatus = "Stopped";
-    QString m_title, m_artist, m_album, m_track, m_pageUrl;
+    QString m_title, m_artist, m_album, m_albumArtist, m_track, m_pageUrl;
     qint64 m_position = 0, m_duration = 0;
     quint64 m_metadataRevision = 0;
     QElapsedTimer m_clock;
