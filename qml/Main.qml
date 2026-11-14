@@ -224,8 +224,9 @@ ApplicationWindow {
     }
     SequentialAnimation {
         id: discFlip
-        // The arm leaves the record first (its swing to the rest takes 900 ms)
-        PauseAnimation { duration: 750 }
+        // The record stops at once; it lifts as soon as the arm has swung off it (the swing to the
+        // rest takes 900 ms, the needle leaves the record about halfway)
+        PauseAnimation { duration: 500 }
         NumberAnimation { target: root; property: "flipLift"; to: 1; duration: Style.hero; easing.type: Easing.BezierSpline; easing.bezierCurve: Style.standardCurve }
         NumberAnimation { target: root; property: "flipAngle"; to: 180; duration: 800; easing.type: Easing.InOutCubic }
         NumberAnimation { target: root; property: "flipLift"; to: 0; duration: Style.hero; easing.type: Easing.BezierSpline; easing.bezierCurve: Style.standardCurve }
@@ -240,8 +241,8 @@ ApplicationWindow {
         running: root.animate && root.visible && windowState.exposed && (root.player.playing || root.spinSpeed > .02)
         onTriggered: {
             const dt = Math.min(.05, frameTime)
-            // A record lifted for the flip stops quickly; back on the platter it spins up again
-            root.spinSpeed += ((root.player.playing && !root.flipping ? 200 : 0) - root.spinSpeed) * Math.min(1, dt * (root.flipping ? 4 : 2.2))
+            // A record to be turned over stops almost at once; back on the platter it spins up again
+            root.spinSpeed += ((root.player.playing && !root.flipping ? 200 : 0) - root.spinSpeed) * Math.min(1, dt * (root.flipping ? 16 : 2.2))
             root.spinAngle = (root.spinAngle + root.spinSpeed * dt) % 360
             if (root.player.playing) {
                 root.wavePhase = (root.wavePhase + dt * 2.8) % (2 * Math.PI)
