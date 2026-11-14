@@ -140,7 +140,6 @@ ApplicationWindow {
 
     // Record swap: a new record (another album, a video, a track without an album) slides the old
     // record out, then comes in its sleeve; the record simply lies down on the spindle
-    property real swapOffset: 0
     property real outgoingOffset: 0
     property real outgoingOpacity: 0
     property real incomingOpacity: 1
@@ -166,7 +165,7 @@ ApplicationWindow {
     readonly property bool sleeveFlying: animate && discSwap.running
     // The new record shows once the sleeve that holds it covers the platter
     property bool sleeveGave: false
-    function resetSwap() { sleeveX = 0; sleeveOpacity = 0; sleeveAngle = 0; sleeveGave = false; swapOffset = 0; outgoingOffset = 0; outgoingOpacity = 0; incomingOpacity = 1 }
+    function resetSwap() { sleeveX = 0; sleeveOpacity = 0; sleeveAngle = 0; sleeveGave = false; outgoingOffset = 0; outgoingOpacity = 0; incomingOpacity = 1 }
     // A new album's record waits for its cover (at most 2 s): its sleeve shows it
     property string presentedKey: ""
     property bool artWaitDone: false
@@ -330,7 +329,7 @@ ApplicationWindow {
                 // Past edge-on the other side faces up, so the turn continues from -90° and the label
                 // is not mirrored
                 transform: [
-                    Translate { x: root.swapOffset; y: -6 * root.flipLift },
+                    Translate { y: -6 * root.flipLift },
                     Rotation {
                         origin.x: 205; origin.y: 205
                         axis { x: 0; y: 1; z: 0 }
@@ -375,7 +374,7 @@ ApplicationWindow {
                     discFlip.stop(); root.resetFlip(); root.flipHoldArt = false; root.flipPending = false; flipWait.stop(); discSwap.stop(); root.resetSwap()
                     if (!root.animate || !root.visible || !windowState.exposed) { presentation.releaseOutgoing(); return }
                     scrubber.cancelScrub(); root.outgoingAngle = root.spinAngle; root.outgoingRings = root.player.previousRings
-                    root.swapOffset = 0; root.outgoingOffset = 0; root.outgoingOpacity = 1; root.incomingOpacity = 0
+                    root.outgoingOffset = 0; root.outgoingOpacity = 1; root.incomingOpacity = 0
                     root.sleeveX = 440; root.sleeveOpacity = 0; root.sleeveAngle = 0; root.sleeveGave = false
                     discSwap.start()
                 }
