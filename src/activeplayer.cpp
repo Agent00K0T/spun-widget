@@ -418,7 +418,8 @@ void ActivePlayer::loadArt(const QUrl &url) {
         });
         return;
     }
-    if (!sameAlbum) { m_art = {}; emit artworkChanged(); }
+    m_artLoading = url.isLocalFile() || url.scheme() == "https" || url.scheme() == "http";
+    if (!sameAlbum || !m_artLoading) { if (!sameAlbum) m_art = {}; emit artworkChanged(); }
     // Until the new cover is decoded the rings keep the previous colours; without a cover they are grey
     if (url.isEmpty()) setRingColors({});
     if (url.isLocalFile()) { m_pendingArtFile = url.toLocalFile(); decodeArt(); return; }
@@ -434,6 +435,8 @@ void ActivePlayer::loadArt(const QUrl &url) {
         if (generation == m_artGeneration && reply->error() == QNetworkReply::NoError) {
             m_pendingArtBytes = reply->readAll();
             decodeArt();
+        } else if (generation == m_artGeneration && reply->error() != QNetworkReply::OperationCanceledError) {
+            m_artLoading = false; emit artworkChanged();
         }
         reply->deleteLater();
     });
@@ -450,10 +453,10 @@ void ActivePlayer::decodeArt() {
         m_artDecodeActive = false;
         const auto image = m_artLoader.result();
         if (generation == m_artGeneration && (!image.isNull() || albumKey() != m_artAlbum)) {
-            m_art = image; m_artAlbum = albumKey();
+            m_art = image; m_artAlbum = albumKey(); m_artLoading = false;
             emit artworkChanged();
             setRingColors(m_art);
-        }
+        } else if (generation == m_artGeneration && m_artLoading) { m_artLoading = false; emit artworkChanged(); }
         decodeArt();
     });
     m_artLoader.setFuture(QtConcurrent::run([bytes=std::move(bytes), file=std::move(file)] {

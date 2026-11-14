@@ -202,7 +202,14 @@ ApplicationWindow {
     Behavior on ringInner { enabled: root.animate; ColorAnimation { duration: 500 } }
     readonly property bool swapRunning: animate && (discSwap.running || discFlip.running)
     function resetSwap() { outgoingSleeveOut = 0; swapOffset = 0; outgoingOffset = 0; outgoingOpacity = 0; incomingOpacity = 1; lidOpen = 0; packageOpacity = 0 }
+    // A new album's record waits for its cover (at most 2 s): the swap's sleeve shows it
+    property string presentedKey: ""
+    property bool artWaitDone: false
+    Timer { id: artWait; interval: 2000; onTriggered: { root.artWaitDone = true; root.presentDisc() } }
     function presentDisc() {
+        const key = player.count ? player.albumKey : ""
+        if (key !== "" && key !== presentedKey && player.artworkLoading && !artWaitDone) { if (!artWait.running) artWait.start(); return }
+        artWait.stop(); artWaitDone = false; presentedKey = key
         presentation.present(player.artwork, player.count ? player.albumKey : "", animate && swapAnimation && visible && windowState.exposed)
     }
     onAnimateChanged: if (!animate) { discSwap.stop(); resetSwap(); presentation.releaseOutgoing(); discFlip.stop(); resetFlip() }

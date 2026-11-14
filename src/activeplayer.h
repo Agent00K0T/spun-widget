@@ -34,6 +34,8 @@ class ActivePlayer : public QObject {
     // The previous video's chapters, length and position (ms), for the record that is swapped out
     Q_PROPERTY(QVariantMap previousRings READ previousRings NOTIFY chaptersChanged)
     Q_PROPERTY(QImage artwork READ artwork NOTIFY artworkChanged)
+    // A cover is being downloaded or decoded (a new album's record waits for it, Main.qml)
+    Q_PROPERTY(bool artworkLoading READ artworkLoading NOTIFY artworkChanged)
     // Two colours of the cover for the chapter rings: the lighter one for the rim side
     Q_PROPERTY(QColor ringOuter READ ringOuter NOTIFY ringColorsChanged)
     Q_PROPERTY(QColor ringInner READ ringInner NOTIFY ringColorsChanged)
@@ -71,6 +73,7 @@ public:
     QVariantList chapters() const { return m_chapters; }
     QVariantMap previousRings() const { return m_previousRings; }
     QImage artwork() const { return m_art; }
+    bool artworkLoading() const { return m_artLoading; }
     QColor ringOuter() const { return m_ringOuter; }
     QColor ringInner() const { return m_ringInner; }
     bool playing() const { return m_playing; }
@@ -180,4 +183,5 @@ private:
     QString m_artAlbum;
     quint64 m_artGeneration = 0;
     bool m_artDecodeActive = false;
+    bool m_artLoading = false;
 };

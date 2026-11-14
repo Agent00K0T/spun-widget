@@ -43,17 +43,19 @@ void PlayerBody::paint(QPainter *p) {
         for(double x=r.left()+4;x<r.right();x+=5)p->drawLine(QPointF(x,r.top()+1),QPointF(x,r.bottom()-1));
     };
     if(m_part==2) {
+        // The sleeve is the cover itself, edge to edge
         const QRectF r(44,44,352,352);
-        p->setPen(Qt::NoPen);p->setBrush(QColor(0,0,0,100));p->drawRoundedRect(r.translated(2,5),5,5);
-        metal(r,2);
-        const QRectF cover=r.adjusted(5,5,-5,-5);
+        p->setPen(Qt::NoPen);p->setBrush(QColor(0,0,0,100));p->drawRoundedRect(r.translated(2,5),3,3);
+        QPainterPath card;card.addRoundedRect(r,3,3);
+        p->save();p->setClipPath(card);
+        p->fillRect(r,m_surface.darker(150));
         if(!m_artwork.isNull()) {
             const auto side=qMin(m_artwork.width(),m_artwork.height());
-            p->drawImage(cover,m_artwork,QRectF((m_artwork.width()-side)/2.,(m_artwork.height()-side)/2.,side,side));
+            p->drawImage(r,m_artwork,QRectF((m_artwork.width()-side)/2.,(m_artwork.height()-side)/2.,side,side));
         }
-        p->setPen(QPen(QColor(0,0,0,65),1));p->drawLine(r.topRight()-QPointF(2,0),r.bottomRight()-QPointF(2,0));
         QLinearGradient gloss(r.topLeft(),r.bottomRight());gloss.setColorAt(0,QColor(255,255,255,12));gloss.setColorAt(.48,Qt::transparent);gloss.setColorAt(.5,QColor(255,255,255,4));gloss.setColorAt(1,Qt::transparent);
-        p->fillRect(r.adjusted(1,1,-1,-1),gloss);
+        p->fillRect(r,gloss);
+        p->restore();
         return;
     }
     if(m_part==1) {

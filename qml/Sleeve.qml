@@ -19,9 +19,9 @@ Item {
         anchors.fill: parent
         part: 2; artwork: sleeve.artwork; surface: sleeve.surface
     }
-    // The cover inside the sleeve's frame (playerbody.cpp: r(44,44,352,352), cover = r - 5)
+    // The sleeve's face (playerbody.cpp, part 2: r(44,44,352,352))
     Item {
-        x: 49; y: 49; width: 342; height: 342
+        x: 44; y: 44; width: 352; height: 352
         visible: sleeve.back > 0
         Rectangle { anchors.fill: parent; color: "#08080a"; opacity: .84 * sleeve.back }
         LyricsView {
