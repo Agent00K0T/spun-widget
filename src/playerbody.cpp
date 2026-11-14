@@ -42,6 +42,43 @@ void PlayerBody::paint(QPainter *p) {
         p->setPen(QPen(QColor(0,0,0,120),.7));
         for(double x=r.left()+4;x<r.right();x+=5)p->drawLine(QPointF(x,r.top()+1),QPointF(x,r.bottom()-1));
     };
+    // The lyrics sleeve (Sleeve.qml), the whole item: 3 its front (the cover), 4 its back (the
+    // cover darkened and softened under the lyrics, not mirrored)
+    if(m_part==3||m_part==4) {
+        const QRectF r(0,0,440,440);
+        QPainterPath card;card.addRoundedRect(r,5,5);
+        p->save();p->setClipPath(card);
+        p->fillRect(r,m_surface.darker(140));
+        if(!m_artwork.isNull()) {
+            const auto side=qMin(m_artwork.width(),m_artwork.height());
+            const QRect square((m_artwork.width()-side)/2,(m_artwork.height()-side)/2,side,side);
+            if(m_part==3) p->drawImage(r,m_artwork,square);
+            else {
+                // Drawn small and stretched back: a soft blur, so the words stay readable
+                const QImage soft=m_artwork.copy(square).scaled(40,40,Qt::IgnoreAspectRatio,Qt::SmoothTransformation);
+                p->drawImage(r,soft);
+            }
+        }
+        if(m_part==4) {
+            p->fillRect(r,QColor(8,8,10,175));
+            QRadialGradient vignette(r.center(),300);vignette.setColorAt(.55,Qt::transparent);vignette.setColorAt(1,QColor(0,0,0,110));
+            p->fillRect(r,vignette);
+            // Printed paper: a faint grain over the card
+            QRandomGenerator grain(91);
+            for(int i=0;i<1400;++i){
+                const double x=grain.generateDouble()*440,y=grain.generateDouble()*440;
+                p->setPen(QPen(i%2?QColor(255,255,255,6):QColor(0,0,0,16),.6));
+                p->drawPoint(QPointF(x,y));
+            }
+        } else {
+            QLinearGradient gloss(r.topLeft(),r.bottomRight());gloss.setColorAt(0,QColor(255,255,255,18));gloss.setColorAt(.48,Qt::transparent);gloss.setColorAt(.5,QColor(255,255,255,6));gloss.setColorAt(1,Qt::transparent);
+            p->fillRect(r,gloss);
+        }
+        p->restore();
+        // The cardboard edge
+        p->setBrush(Qt::NoBrush);p->setPen(QPen(QColor(255,255,255,m_part==3?40:22),1.2));p->drawRoundedRect(r.adjusted(.6,.6,-.6,-.6),5,5);
+        return;
+    }
     if(m_part==2) {
         const QRectF r(44,44,352,352);
         p->setPen(Qt::NoPen);p->setBrush(QColor(0,0,0,100));p->drawRoundedRect(r.translated(2,5),5,5);

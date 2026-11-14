@@ -17,5 +17,13 @@
   "settings.players.label": "Только плееры",
   "settings.players.description": "Части имён плееров, например firefox или vlc (имена показывает команда playerctl -l). Пусто — любой плеер.",
   "settings.ignored_players.label": "Игнорировать плееры",
-  "settings.ignored_players.description": "Плееры, которые виджет никогда не показывает, даже если они подходят под «Только плееры»."
+  "settings.ignored_players.description": "Плееры, которые виджет никогда не показывает, даже если они подходят под «Только плееры».",
+  "settings.lyrics.label": "Конверт со словами",
+  "settings.lyrics.description": "Конверт пластинки стоит за проигрывателем. Если у трека есть слова, его можно потянуть вниз: он ляжет на пластинку, на обороте слова с подсветкой. Потянуть вверх — уйдёт обратно. Пока он лежит, игла и край пластинки недоступны.",
+  "settings.lyrics_player.label": "Слова от плеера",
+  "settings.lyrics_player.description": "Плеер сам отдаёт слова со временем каждого слова (D-Bus, интерфейс io.github.agent00k0t.Spun.Lyrics1; так умеет Libra Music).",
+  "settings.lyrics_files.label": "Файлы .lrc",
+  "settings.lyrics_files.description": "Файл .lrc с тем же именем рядом с играющим файлом музыки.",
+  "settings.lyrics_lrclib.label": "Искать на lrclib.net",
+  "settings.lyrics_lrclib.description": "Открытая база текстов песен. Отправляет исполнителя, название и альбом играющего трека на lrclib.net."
 }

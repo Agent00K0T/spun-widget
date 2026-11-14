@@ -14,6 +14,7 @@ qt_policy(SET QTP0004 NEW)
 qt_add_executable(spun-widget
     src/main.cpp
     src/activeplayer.cpp src/activeplayer.h
+    src/lyrics.cpp src/lyrics.h
     src/disc.cpp src/disc.h
     src/palette.cpp src/palette.h
     src/playerbody.cpp src/playerbody.h
@@ -27,7 +28,7 @@ target_compile_options(spun-widget PRIVATE -Wall -Wextra -Wpedantic)
 set_source_files_properties(qml/Style.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 qt_add_qml_module(spun-widget URI SpunWidget VERSION 1.0 NO_PLUGIN
     NO_RESOURCE_TARGET_PATH RESOURCE_PREFIX "/"
-    QML_FILES qml/Main.qml qml/Tonearm.qml qml/Bubble.qml qml/ChapterRings.qml qml/Style.qml)
+    QML_FILES qml/Main.qml qml/Tonearm.qml qml/Bubble.qml qml/ChapterRings.qml qml/Style.qml qml/Sleeve.qml qml/LyricsView.qml)
 # Tooltips follow the system language (English source strings); add i18n/spun-widget_<lang>.ts to translate
 qt_add_translations(spun-widget TS_FILES i18n/spun-widget_ru.ts RESOURCE_PREFIX /i18n)
 

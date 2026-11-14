@@ -17,5 +17,13 @@
   "settings.players.label": "Only players",
   "settings.players.description": "Parts of player names, such as firefox or vlc (playerctl -l lists them). Empty means any player.",
   "settings.ignored_players.label": "Ignored players",
-  "settings.ignored_players.description": "Players the widget never shows, even when they match Only players."
+  "settings.ignored_players.description": "Players the widget never shows, even when they match Only players.",
+  "settings.lyrics.label": "Lyrics sleeve",
+  "settings.lyrics.description": "The record's sleeve stands behind the turntable. When the track has lyrics, pull it down: it lies on the record with the lyrics on its back, lit as they are sung. Push it up to put it back. While it lies there, the needle and the rim are covered.",
+  "settings.lyrics_player.label": "Lyrics from the player",
+  "settings.lyrics_player.description": "The player gives the lyrics itself, with the time of every word (D-Bus interface io.github.agent00k0t.Spun.Lyrics1; Libra Music does).",
+  "settings.lyrics_files.label": ".lrc files",
+  "settings.lyrics_files.description": "An .lrc file with the same name next to the playing music file.",
+  "settings.lyrics_lrclib.label": "Look up on lrclib.net",
+  "settings.lyrics_lrclib.description": "An open lyrics database. Sends the artist, title and album of the playing track to lrclib.net."
 }

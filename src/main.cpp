@@ -1,6 +1,7 @@
 // Spun Widget: the record player of Spun (https://github.com/yappologistic/Spun, commit d4448ec)
 // as a desktop widget for Hyprland + Noctalia, showing and controlling the active MPRIS player.
 #include "activeplayer.h"
+#include "lyrics.h"
 #include "disc.h"
 #include "playerbody.h"
 #include "theme.h"
@@ -44,6 +45,8 @@ public:
         if (window->isExposed() != m_exposed) { m_exposed = window->isExposed(); emit exposureChanged(); }
     }
     bool exposed() const { return m_exposed; }
+    // The clickable area changed (Main.qml: sleevePeekRect)
+    Q_INVOKABLE void updateMask() { emit maskRequested(); }
     bool eventFilter(QObject *object, QEvent *event) override {
         if (event->type() == QEvent::Expose)
             if (auto *window = qobject_cast<QWindow *>(object); window && window->isExposed() != m_exposed) {
@@ -53,6 +56,7 @@ public:
     }
 signals:
     void exposureChanged();
+    void maskRequested();
 private:
     bool m_exposed = false;
 };
@@ -162,6 +166,8 @@ int main(int argc, char **argv) {
     qmlRegisterType<ProgressRing>("SpunWidget", 1, 0, "ProgressRing");
     QQmlApplicationEngine engine;
     engine.rootContext()->setContextProperty("activePlayer", &player);
+    Lyrics lyrics(&player);
+    engine.rootContext()->setContextProperty("lyrics", &lyrics);
     engine.rootContext()->setContextProperty("theme", &theme);
     engine.rootContext()->setContextProperty("presentation", &presentation);
     WindowState windowState;
@@ -198,8 +204,11 @@ int main(int argc, char **argv) {
         }
         // Clicks outside the turntable fall through to the desktop.
         QPainterPath housing; housing.addRoundedRect(QRectF(45, 74, 440, 440), 28, 28);
+        // The lyrics sleeve peeks out above the housing (Main.qml: sleevePeekRect)
+        const QRectF peek = window->property("sleevePeekRect").toRectF();
+        if (!peek.isEmpty()) housing.addRect(peek);
         QTransform zoom; zoom.scale(scale, scale);
-        window->setMask(zoom.map(QRegion(housing.toFillPolygon().toPolygon())));
+        window->setMask(zoom.map(QRegion(housing.simplified().toFillPolygon().toPolygon())));
     };
     const auto place = [window, layer, &app, fit] {
         const auto frame = noctaliaFrame();
@@ -226,6 +235,8 @@ int main(int argc, char **argv) {
         window->requestUpdate();
     };
     place();
+    // The sleeve comes and goes with its setting: the clickable area follows
+    QObject::connect(&windowState, &WindowState::maskRequested, window, [window, fit] { fit(window->property("widgetScale").toDouble()); });
     // Noctalia rewrites its settings file when a widget is moved; follow it live.
     auto *watcher = new QFileSystemWatcher(window);
     auto *debounce = new QTimer(window);

@@ -5,7 +5,8 @@
 // The turntable's static surfaces, cached while the scene graph moves the record.
 // From Spun's src/playerbody.h (https://github.com/yappologistic/Spun), turntable only.
 // part 0: the deck, 1: the acrylic lid strip and spindle above the record,
-// 2: the album sleeve shown while records are swapped.
+// 2: the album sleeve shown while records are swapped,
+// 3 and 4: the front and the back of the lyrics sleeve (Sleeve.qml), filling the item.
 class PlayerBody : public QQuickPaintedItem {
     Q_OBJECT
     Q_PROPERTY(QColor surface MEMBER m_surface NOTIFY changed)
