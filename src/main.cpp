@@ -140,8 +140,6 @@ static std::optional<NoctaliaFrame> noctaliaFrame() {
     return std::nullopt;
 }
 
-// The scene is 530×530 logical units; the turntable occupies the 440 px square at (45, 74).
-static constexpr int sceneSize = 530;
 
 int main(int argc, char **argv) {
     qputenv("QT_QUICK_CONTROLS_STYLE", "Basic");
@@ -192,25 +190,27 @@ int main(int argc, char **argv) {
         layer->setCloseOnDismissed(false);
     }
     app.setQuitOnLastWindowClosed(false);
-    const auto fit = [window](double scale) {
+    // Room around the scene (Main.qml: padLeft, padTop, padRight) for the sleeve's flight
+    const double padLeft = window->property("padLeft").toDouble(), padTop = window->property("padTop").toDouble();
+    const QSizeF full(window->property("windowWidth").toDouble(), window->property("windowHeight").toDouble());
+    const auto fit = [window, padLeft, padTop, full](double scale) {
         window->setProperty("widgetScale", scale);
-        const int side = qRound(sceneSize * scale);
-        window->resize(side, side);
+        window->resize(qRound(full.width() * scale), qRound(full.height() * scale));
         // Scale the scene, never QQuickWindow's input-coordinate root.
         if (auto *content = window->property("contentItem").value<QQuickItem *>()) {
             content->setTransformOrigin(QQuickItem::TopLeft);
             content->setScale(scale);
-            content->setSize(QSizeF(sceneSize, sceneSize));
+            content->setSize(full);
         }
         // Clicks outside the turntable fall through to the desktop.
         QPainterPath housing; housing.addRoundedRect(QRectF(45, 74, 440, 440), 28, 28);
         // The lyrics sleeve peeks out above the housing (Main.qml: sleevePeekRect)
         const QRectF peek = window->property("sleevePeekRect").toRectF();
         if (!peek.isEmpty()) housing.addRect(peek);
-        QTransform zoom; zoom.scale(scale, scale);
+        QTransform zoom; zoom.scale(scale, scale); zoom.translate(padLeft, padTop);
         window->setMask(zoom.map(QRegion(housing.simplified().toFillPolygon().toPolygon())));
     };
-    const auto place = [window, layer, &app, fit] {
+    const auto place = [window, layer, &app, fit, padLeft, padTop] {
         const auto frame = noctaliaFrame();
         // Missing settings fall back to the defaults in Main.qml (the plugin's defaults)
         QVariantMap settings = frame ? frame->settings : QVariantMap();
@@ -225,12 +225,12 @@ int main(int argc, char **argv) {
         const double fy = frame->placementHeight > 0 && area.height() > 0 ? area.height() / frame->placementHeight : 1;
         const double scale = qBound(0.2, qMin(frame->width * fx, frame->height * fy) / 440.0, 3.0);
         fit(scale);
-        const double left = frame->cx * fx - 220 * scale - 45 * scale;
-        const double top = frame->cy * fy - 220 * scale - 74 * scale;
+        const double left = frame->cx * fx - 220 * scale - (45 + padLeft) * scale;
+        const double top = frame->cy * fy - 220 * scale - (74 + padTop) * scale;
         layer->setAnchors(LayerShellQt::Window::Anchors(LayerShellQt::Window::AnchorTop | LayerShellQt::Window::AnchorLeft));
         layer->setMargins(QMargins(qRound(left), qRound(top), 0, 0));
         // Where the housing is on the screen (compared with the editor's snapshot, see below)
-        window->setProperty("housingRect", QRect(area.x() + qRound(left + 45 * scale), area.y() + qRound(top + 74 * scale), qRound(440 * scale), qRound(440 * scale)));
+        window->setProperty("housingRect", QRect(area.x() + qRound(left + (45 + padLeft) * scale), area.y() + qRound(top + (74 + padTop) * scale), qRound(440 * scale), qRound(440 * scale)));
         // A paused, static widget draws no frames; commit the new position now
         window->requestUpdate();
     };
@@ -316,8 +316,9 @@ int main(int argc, char **argv) {
         const QImage image = window->grabWindow();
         if (image.isNull()) return;
         // Only the turntable's housing: the frame stands for it
-        const double f = double(image.width()) / sceneSize;
-        preview.image = image.copy(qRound(45 * f), qRound(74 * f), qRound(440 * f), qRound(440 * f));
+        const double f = double(image.width()) / window->property("windowWidth").toDouble();
+        const double x0 = 45 + window->property("padLeft").toDouble(), y0 = 74 + window->property("padTop").toDouble();
+        preview.image = image.copy(qRound(x0 * f), qRound(y0 * f), qRound(440 * f), qRound(440 * f));
         preview.settings = window->property("widgetSettings");
         preview.misses = 0; preview.quiet.setRemainingTime(800);
         // Alternating names: the frame reloads an image only when its path changes
