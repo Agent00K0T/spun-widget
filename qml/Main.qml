@@ -148,7 +148,10 @@ ApplicationWindow {
     readonly property real sleeveRise: 68      // from the peek down to its place over the record
     property real sleeveOut: 0                 // 0 behind the turntable, 1 over the record
     property real sleeveNudge: 0               // px a sleeve that can't come out gives when pulled
-    property real sleeveUp: 1                  // 0 hidden behind the housing, 1 peeking (after a swap it rises)
+    property real outgoingSleeveOut: 0         // the previous record's sleeve, leaving with it
+    // The record swap's album sleeve is this sleeve: it shows over the deck (under the records, its
+    // cover up) as in Spun, then goes up behind the turntable instead of fading
+    readonly property bool sleeveSwapping: sleeveOn && animate && discSwap.running
     readonly property bool sleeveOpen: sleeveOut > .5
     readonly property bool sleeveShown: sleeveOn && player.count > 0
     readonly property bool sleeveCanOpen: lyrics.available || lyrics.playerToggle
@@ -172,7 +175,7 @@ ApplicationWindow {
     // ...and the sleeve follows the player's karaoke
     Connections {
         target: lyrics
-        function onPlayerEnabledChanged() { if (root.sleeveShown && !sleeveDrag.pressed && lyrics.playerEnabled !== root.sleeveOpen) root.settleSleeve(lyrics.playerEnabled) }
+        function onPlayerEnabledChanged() { if (root.sleeveShown && !root.sleeveSwapping && !sleeveDrag.pressed && lyrics.playerEnabled !== root.sleeveOpen) root.settleSleeve(lyrics.playerEnabled) }
         function onLinesChanged() { if (lyrics.available) lyricsGone.stop(); else lyricsGone.restart() }
     }
     // Lyrics gone and the player can't bring them (another track without them, a source turned
@@ -198,7 +201,7 @@ ApplicationWindow {
     Behavior on ringOuter { enabled: root.animate; ColorAnimation { duration: 500 } }
     Behavior on ringInner { enabled: root.animate; ColorAnimation { duration: 500 } }
     readonly property bool swapRunning: animate && (discSwap.running || discFlip.running)
-    function resetSwap() { sleeveUp = 1; swapOffset = 0; outgoingOffset = 0; outgoingOpacity = 0; incomingOpacity = 1; lidOpen = 0; packageOpacity = 0 }
+    function resetSwap() { outgoingSleeveOut = 0; swapOffset = 0; outgoingOffset = 0; outgoingOpacity = 0; incomingOpacity = 1; lidOpen = 0; packageOpacity = 0 }
     function presentDisc() {
         presentation.present(player.artwork, player.count ? player.albumKey : "", animate && swapAnimation && visible && windowState.exposed)
     }
@@ -269,9 +272,23 @@ ApplicationWindow {
         x: 45; y: 74; width: 440; height: 440
         surface: root.surface
     }
+    // The previous record's sleeve leaves to the left with its record, cut off at the housing's edge
+    // like the record at the platter's (behind the housing, or over the record when it was out)
+    Item {
+        x: 45; y: 0; width: 440; height: 530
+        z: root.outgoingSleeveOut > 0 ? 21 : -1
+        clip: true
+        visible: root.sleeveOn && root.outgoingOpacity > 0
+        Sleeve {
+            x: root.outgoingOffset; y: 74 - root.sleeveRise * (1 - root.outgoingSleeveOut)
+            opacity: root.outgoingOpacity
+            artwork: presentation.outgoing; surface: root.surface
+            back: root.outgoingSleeveOut
+        }
+    }
     // The sleeve behind the housing: only its top shows above it
     Sleeve {
-        x: 45; y: 74 - root.sleeveRise * root.sleeveUp + root.sleeveRise * root.sleeveOut + root.sleeveNudge
+        x: 45; y: 74 - root.sleeveRise + root.sleeveRise * root.sleeveOut + root.sleeveNudge
         z: -1
         visible: root.sleeveShown && root.sleeveOut < 1
         artwork: presentation.artwork; surface: root.surface
@@ -279,12 +296,15 @@ ApplicationWindow {
     // The same sleeve over the record, showing as it comes (like the swap's sleeve)
     Sleeve {
         x: 45; y: 74 - root.sleeveRise * (1 - root.sleeveOut)
-        z: 20
+        // In a swap it lies under the records like Spun's album sleeve; otherwise over everything
+        z: root.sleeveSwapping ? 0 : 20
         visible: root.sleeveShown && root.sleeveOut > 0
         opacity: Math.min(1, root.sleeveOut * 1.6)
+        transformOrigin: Item.TopLeft
         scale: .9 + .1 * root.sleeveOut
         artwork: presentation.artwork; surface: root.surface
-        back: root.sleeveOut
+        // In a swap its cover is up; taken out, its back with the lyrics
+        back: root.sleeveSwapping ? 0 : root.sleeveOut
         lines: lyrics.lines
         position: root.livePosition
         waiting: lyrics.status === "none" ? qsTr("No lyrics for this track") : qsTr("Looking for the lyrics…")
@@ -444,10 +464,12 @@ ApplicationWindow {
                 if (!root.animate || !root.visible || !windowState.exposed) { presentation.releaseOutgoing(); return }
                 scrubber.cancelScrub(); root.outgoingAngle = root.spinAngle; root.outgoingRings = root.player.previousRings
                 root.swapOffset = 440; root.outgoingOffset = 0; root.outgoingOpacity = 1; root.incomingOpacity = 0
-                root.packageOpacity = 1
-                // The sleeve behind the turntable leaves for the swap and rises again once the new
-                // record has landed (and comes out again when the player's karaoke is on)
-                sleeveSettle.stop(); root.sleeveOut = 0; root.sleeveUp = 0
+                // The old sleeve leaves with its record; the new record's sleeve shows over the deck
+                // at once, like Spun's album sleeve (that one is not drawn then)
+                sleeveSettle.stop(); nudgeBack.stop(); root.sleeveNudge = 0
+                root.outgoingSleeveOut = root.sleeveOn ? root.sleeveOut : 0
+                if (root.sleeveOn) root.sleeveOut = 1
+                root.packageOpacity = root.sleeveOn ? 0 : 1
                 discSwap.start()
             }
         }
@@ -463,8 +485,9 @@ ApplicationWindow {
                 NumberAnimation { target: root; property: "incomingOpacity"; to: 1; duration: Style.enter }
                 NumberAnimation { target: root; property: "packageOpacity"; to: 0; duration: Style.hero }
             }
+            // The new record has landed: its sleeve goes up behind the turntable and peeks out
+            NumberAnimation { target: root; property: "sleeveOut"; to: 0; duration: root.sleeveOn ? Style.hero : 0; easing.type: Easing.BezierSpline; easing.bezierCurve: Style.standardCurve }
             NumberAnimation { target: root; property: "lidOpen"; to: 0; duration: Style.exit }
-            NumberAnimation { target: root; property: "sleeveUp"; to: 1; duration: Style.hero; easing.type: Easing.OutBack }
             onFinished: { root.resetSwap(); presentation.releaseOutgoing(); if (root.sleeveShown && lyrics.playerEnabled) root.settleSleeve(true) }
         }
         ProgressRing {
