@@ -6,15 +6,36 @@
 -- them to the program at once through <pluginDataDir>/settings.json.
 local keys = { "player_color", "record_color", "chapter_color", "progress_color", "chapters", "players", "ignored_players", "swap_animation" }
 
+local escapes = {
+  ["\\"] = "\\\\",
+  ['"'] = '\\"',
+  ["\b"] = "\\b",
+  ["\f"] = "\\f",
+  ["\n"] = "\\n",
+  ["\r"] = "\\r",
+  ["\t"] = "\\t",
+}
+
+local function encodeString(str)
+  return '"' .. str:gsub('[\\"\b\f\n\r\t%c]', function(ch)
+    return escapes[ch] or string.format("\\u%04x", string.byte(ch))
+  end) .. '"'
+end
+
 local function encode(value)
   if type(value) == "boolean" then return value and "true" or "false" end
-  if type(value) == "number" then return tostring(value) end
+  if type(value) == "number" then
+    if value ~= value or value == math.huge or value == -math.huge then
+      return "null"
+    end
+    return tostring(value)
+  end
   if type(value) == "table" then
     local items = {}
     for _, item in ipairs(value) do table.insert(items, encode(item)) end
     return "[" .. table.concat(items, ",") .. "]"
   end
-  return '"' .. tostring(value):gsub('\\', '\\\\'):gsub('"', '\\"') .. '"'
+  return encodeString(tostring(value))
 end
 
 local function publish()

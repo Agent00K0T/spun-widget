@@ -23,9 +23,13 @@ Installed: $prefix/bin/spun-widget
 Next:
   1. Enable the plugin:   noctalia msg plugins enable agent00k0t/spun-widget
   2. Add the "Spun Widget" desktop widget in Noctalia's widget editor and place it.
-  3. Start the player now and with Hyprland, e.g. in hyprland.lua:
+  3. Start the player now and with your compositor:
+     - Umbriel (config.toml [general].autostart):
+       "$prefix/bin/spun-widget"
+     - Hyprland (hyprland.lua / hyprland.conf):
        hl.exec_cmd("$prefix/bin/spun-widget")
-     or in hyprland.conf:
        exec-once = $prefix/bin/spun-widget
-  4. Optional, Shift for the needle: add contrib/hyprland-shift.lua to hyprland.lua.
+  4. Optional, Shift for the needle:
+     - Umbriel: add contrib/umbriel-shift-watch to autostart (requires the input group).
+     - Hyprland: add contrib/hyprland-shift.lua to hyprland.lua.
 EOF

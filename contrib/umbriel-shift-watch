@@ -1,0 +1,71 @@
+#!/usr/bin/python3 -I
+"""Optional: Shift for the needle on Umbriel (10x finer seeking, snapping to chapter starts).
+
+The widget never takes keyboard focus. Unlike Hyprland's Lua input hook, Umbriel does not emit
+modifier events over IPC, so this helper listens directly on keyboard evdev devices (requires
+membership in the `input` group) and writes "1"/"0" to $XDG_RUNTIME_DIR/spun-widget/shift.
+Only left/right Shift codes are inspected; all other keys are discarded. Blocks in select().
+"""
+import glob
+import os
+import select
+import struct
+
+EV_KEY = 1
+LEFT_SHIFT = 42
+RIGHT_SHIFT = 54
+FORMAT = "llHHi"
+SIZE = struct.calcsize(FORMAT)
+
+runtime_dir = os.environ.get("XDG_RUNTIME_DIR", "/tmp")
+target_dir = os.path.join(runtime_dir, "spun-widget")
+target = os.path.join(target_dir, "shift")
+
+
+def publish(value):
+    os.makedirs(target_dir, exist_ok=True)
+    with open(target, "w") as handle:
+        handle.write(value)
+
+
+def open_keyboards(opened):
+    paths = glob.glob("/dev/input/by-path/*-event-kbd") + glob.glob("/dev/input/by-id/*-event-kbd")
+    for path in paths:
+        real = os.path.realpath(path)
+        if real not in opened.values():
+            try:
+                opened[os.open(real, os.O_RDONLY | os.O_NONBLOCK)] = real
+            except OSError:
+                pass
+
+
+def main():
+    opened = {}
+    down = set()
+    last = None
+    publish("0")
+    open_keyboards(opened)
+    while True:
+        # Check for newly plugged keyboards once per minute while idle.
+        ready, _, _ = select.select(list(opened), [], [], 60)
+        if not ready:
+            open_keyboards(opened)
+        for fd in ready:
+            try:
+                data = os.read(fd, SIZE * 64)
+            except OSError:
+                os.close(fd)
+                del opened[fd]
+                continue
+            for i in range(0, len(data) - SIZE + 1, SIZE):
+                _, _, kind, code, value = struct.unpack_from(FORMAT, data, i)
+                if kind == EV_KEY and code in (LEFT_SHIFT, RIGHT_SHIFT) and value in (0, 1):
+                    down.add(code) if value else down.discard(code)
+        current = "1" if down else "0"
+        if current != last:
+            publish(current)
+            last = current
+
+
+if __name__ == "__main__":
+    main()

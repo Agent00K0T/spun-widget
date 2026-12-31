@@ -1,3 +1,4 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import SpunWidget
@@ -181,7 +182,12 @@ ApplicationWindow {
         target: root.player
         function onTrackChanged() { scrubber.cancelScrub(); trackSettle.restart() }
         function onArtworkChanged() {
-            if (!trackSettle.running) Qt.callLater(root.presentDisc)
+            if (!trackSettle.running) {
+                if (root.player.songKey === root.knownTrack && !root.player.artworkLoading) {
+                    root.settledArt = root.player.artwork
+                }
+                Qt.callLater(root.presentDisc)
+            }
             // A flip waiting for the next track's own cover: it is here
             if (root.flipPending && !root.player.artworkLoading) { flipWait.stop(); root.flipPending = false; root.flipDisc() }
         }
@@ -194,6 +200,7 @@ ApplicationWindow {
     // stays until the record is edge-on, and the flip waits for the new cover (at most 2 s).
     property real flipLift: 0
     property var flipHeldArt
+    property var settledArt
     property bool flipHoldArt: false
     property bool flipPending: false
     property bool flipWaitDone: false
@@ -208,7 +215,13 @@ ApplicationWindow {
         const track = player.count ? player.songKey : ""
         const sameAlbum = track !== "" && knownTrack !== "" && track !== knownTrack && player.albumId !== "" && player.albumId === knownAlbum
         knownTrack = track; knownAlbum = track ? player.albumId : ""
-        if (sameAlbum) { flipHeldArt = presentation.artwork; flipHoldArt = true; flipDisc() }
+        if (sameAlbum) {
+            flipHeldArt = settledArt || presentation.artwork
+            flipHoldArt = true
+            flipDisc()
+        } else if (!player.artworkLoading) {
+            settledArt = player.artwork
+        }
     }
     // Browsers drop the track (or its album) for a moment between two tracks, and the widget may
     // even follow another player meanwhile, so the track is taken once it has stayed for a while

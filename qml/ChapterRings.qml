@@ -46,11 +46,16 @@ Canvas {
     }
     onPaint: {
         const ctx = getContext("2d"); ctx.reset()
-        const count = chapters.length
         if (duration <= 0) return
-        for (let i = 1; i < count; ++i) {
+        const drawn = []
+        for (let i = 0; i < chapters.length; ++i) {
+            if (chapters[i].start > 0) drawn.push(i)
+        }
+        const maxIndex = Math.max(1, drawn.length - 1)
+        for (let k = 0; k < drawn.length; ++k) {
+            const i = drawn[k]
             const g = glow(i)
-            ctx.strokeStyle = shade((i - 1) / Math.max(1, count - 2), .75 + .25 * g)
+            ctx.strokeStyle = shade(k / maxIndex, .75 + .25 * g)
             ctx.lineWidth = 1.2 + .8 * g
             ctx.beginPath(); ctx.arc(width / 2, height / 2, radiusAt(chapters[i].start), 0, 2 * Math.PI); ctx.stroke()
         }

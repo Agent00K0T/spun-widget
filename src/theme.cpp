@@ -24,16 +24,32 @@ Theme::Theme(QObject *parent)
   reload();
 }
 void Theme::watch() {
-  // Watch parent directories too: generated files are often atomically
-  // replaced.
-  QStringList paths{m_config,
-                    m_config + "/gtk-4.0",
-                    m_config + "/gtk-4.0/noctalia.css",
-                    m_config + "/noctalia",
-                    m_config + "/noctalia/config.toml",
-                    m_state,
-                    m_state + "/noctalia",
-                    m_state + "/noctalia/settings.toml"};
+  // Watch specific Noctalia subdirectories and files; only fall back to parent
+  // config/state roots while a required subdirectory does not exist yet.
+  const QString gtkDir = m_config + "/gtk-4.0";
+  const QString noctaliaConfigDir = m_config + "/noctalia";
+  const QString noctaliaStateDir = m_state + "/noctalia";
+
+  const bool needConfigRoot =
+      !QFileInfo::exists(gtkDir) || !QFileInfo::exists(noctaliaConfigDir);
+  const bool needStateRoot = !QFileInfo::exists(noctaliaStateDir);
+
+  if (!needConfigRoot && m_watcher.directories().contains(m_config))
+    m_watcher.removePath(m_config);
+  if (!needStateRoot && m_watcher.directories().contains(m_state))
+    m_watcher.removePath(m_state);
+
+  QStringList paths{gtkDir,
+                    gtkDir + "/noctalia.css",
+                    noctaliaConfigDir,
+                    noctaliaConfigDir + "/config.toml",
+                    noctaliaStateDir,
+                    noctaliaStateDir + "/settings.toml"};
+  if (needConfigRoot)
+    paths.append(m_config);
+  if (needStateRoot)
+    paths.append(m_state);
+
   for (const auto &path : paths)
     if (QFileInfo::exists(path) && !m_watcher.files().contains(path) &&
         !m_watcher.directories().contains(path))

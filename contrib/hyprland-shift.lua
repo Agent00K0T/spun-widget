@@ -1,7 +1,11 @@
 -- Optional: Shift for the needle (10x finer seeking, snapping to chapter starts).
 -- The widget never takes the keyboard, so Hyprland reports Shift through a small file in
--- $XDG_RUNTIME_DIR; the key still reaches your programs as usual. Add to ~/.config/hypr/hyprland.lua.
-local spunShift = (os.getenv("XDG_RUNTIME_DIR") or "/tmp") .. "/spun-shift"
+-- $XDG_RUNTIME_DIR/spun-widget/shift; the key still reaches your programs as usual.
+-- Add to ~/.config/hypr/hyprland.lua.
+local runtimeDir = os.getenv("XDG_RUNTIME_DIR") or "/tmp"
+local spunShiftDir = runtimeDir .. "/spun-widget"
+local spunShift = spunShiftDir .. "/shift"
+os.execute(string.format('mkdir -p "%s"', spunShiftDir:gsub('"', '\\"')))
 local function setSpunShift(value)
     local f = io.open(spunShift, "w")
     if f then f:write(value); f:close() end

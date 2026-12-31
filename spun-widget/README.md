@@ -8,8 +8,8 @@ rings on the record.
 
 This plugin is an empty, transparent desktop widget plus the turntable's settings. The turntable
 itself is the separate `spun-widget` program from the repository above: install it with
-`./scripts/install.sh`, start it with Hyprland, then add **Spun Widget** in the desktop widget
-editor and place its frame. The turntable fills the frame and follows it.
+`./scripts/install.sh`, start it with Umbriel or Hyprland, then add **Spun Widget** in the desktop
+widget editor and place its frame. The turntable fills the frame and follows it.
 
 Settings: colours of the player, the record, the chapter rings and the progress ring (default,
 system or cover colours), YouTube chapters on/off, only some players and ignored players, record swap animation.

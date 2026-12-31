@@ -1,7 +1,8 @@
 # Spun Widget
 
-Проигрыватель винила на рабочем столе [Hyprland](https://hyprland.org): показывает и управляет
-музыкой, которая сейчас играет. Сделан для оболочки [Noctalia](https://noctalia.dev).
+Проигрыватель винила на рабочем столе [Umbriel](https://docs.noctalia.dev/umbriel) или
+[Hyprland](https://hyprland.org): показывает и управляет музыкой, которая сейчас играет.
+Сделан для оболочки [Noctalia](https://noctalia.dev).
 
 [English version](README.md)
 
@@ -30,15 +31,15 @@
 
 ## Что нужно
 
-- Hyprland и Noctalia 5.2 или новее (виджет встаёт в рамку виджета рабочего стола Noctalia)
+- Umbriel или Hyprland, и Noctalia 5.2 или новее (виджет встаёт в рамку виджета рабочего стола Noctalia)
 - Qt 6.8+ (Quick, Quick Controls, DBus, Network, Concurrent, Linguist) и LayerShellQt
-- Python 3 (для получения глав YouTube)
+- Python 3 (для получения глав YouTube и помощника Shift под Umbriel)
 
 Fedora / Nobara:
 
     sudo dnf install cmake ninja-build qt6-qtbase-devel qt6-qtdeclarative-devel qt6-qttools-devel layer-shell-qt-devel python3
 
-Arch:
+Arch / CachyOS:
 
     sudo pacman -S cmake ninja qt6-base qt6-declarative qt6-tools layer-shell-qt python
 
@@ -55,21 +56,33 @@ Noctalia скопируется в `~/.local/share/noctalia/plugins/spun-widget`
    (или в настройках Noctalia, раздел плагинов).
 2. Открыть редактор виджетов рабочего стола Noctalia, добавить **Spun Widget**, поставить рамку
    и задать ей размер. Проигрыватель встаёт в рамку и следует за ней.
-3. Запустить проигрыватель и добавить его в автозапуск Hyprland:
+3. Запустить проигрыватель и добавить его в автозапуск композитора:
+
+   ```toml
+   # Umbriel: ~/.config/umbriel/config.toml
+   [general]
+   autostart = [
+       "noctalia",
+       "/home/<имя>/.local/bin/spun-widget",
+   ]
+   ```
 
    ```lua
-   -- hyprland.lua
+   -- Hyprland: hyprland.lua
    hl.exec_cmd(os.getenv("HOME") .. "/.local/bin/spun-widget")
    ```
 
    ```ini
-   # hyprland.conf
+   # Hyprland: hyprland.conf
    exec-once = ~/.local/bin/spun-widget
    ```
 
-4. По желанию — **Shift** для иглы. У виджета нет клавиатурного фокуса, поэтому о Shift ему
-   сообщает Hyprland: добавьте [contrib/hyprland-shift.lua](contrib/hyprland-shift.lua)
-   в `hyprland.lua` (только для конфигурации на Lua).
+4. По желанию — **Shift** для иглы. У виджета нет клавиатурного фокуса, поэтому состояние Shift
+   передаёт небольшой помощник через файл `$XDG_RUNTIME_DIR/spun-widget/shift`:
+   - **Umbriel**: скопируйте [contrib/umbriel-shift-watch](contrib/umbriel-shift-watch) в `~/.local/bin/`
+     и добавьте в `autostart` (слушает события клавиатуры из evdev; нужна группа `input`).
+   - **Hyprland**: добавьте [contrib/hyprland-shift.lua](contrib/hyprland-shift.lua)
+     в `hyprland.lua` (только для конфигурации на Lua).
 
 Плагин можно подключить и как источник плагинов Noctalia прямо из этого репозитория:
 
@@ -100,14 +113,16 @@ Noctalia скопируется в `~/.local/share/noctalia/plugins/spun-widget`
 
 ## Устройство
 
-- `src/` — программа: `activeplayer` следит за MPRIS-плеерами и получает главы, `disc` рисует
-  пластинку и кольцо прогресса, `playerbody` — корпус, `theme` читает цвета Noctalia,
-  `main.cpp` ставит окно на нижний слой Hyprland в рамку Noctalia.
+- `src/` — программа: `activeplayer` асинхронно следит за MPRIS-плеерами и получает главы,
+  `disc` рисует пластинку и кольцо прогресса, `playerbody` — корпус, `theme` читает цвета Noctalia,
+  `noctalia` разбирает настройки Noctalia, `compositor` следит за слоями Umbriel/Hyprland,
+  `main.cpp` ставит окно на нижний слой в рамку Noctalia и управляет превью редактора.
 - `qml/` — сцена, игла, кольца глав.
 - `scripts/yt-chapters` — главы через веб-API YouTube (запасной путь — страница видео).
 - `spun-widget/` — плагин Noctalia: пустая рамка и настройки виджета.
 - `i18n/` — переводы подсказок (`spun-widget_<язык>.ts`); настройки плагина переведены
   в `spun-widget/translations/`.
+- `tests/` — автотесты на C++ и Python (`ctest --test-dir build`).
 
 Для проверки: `SPUN_TEST_CHAPTERS='{"duration":мс,"chapters":[{"start":мс,"title":"…"}]}'`
 даёт эти главы любому играющему треку.
